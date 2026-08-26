@@ -249,6 +249,12 @@ describe('authenticated Astral', () => {
     expect(health.lastError).toContain('token');
     // The message must name the mechanism, never a value.
     expect(health.lastError).not.toContain('a-token-that-is-long-enough');
+
+    // An Astral that rejects auth is a different problem from one that is not
+    // running, and the detail must say which so the fix is obvious.
+    expect(health.detail).toContain('requires a token');
+    expect(health.detail).toContain('ASTRAL_BRIDGE_HTTP_TOKEN');
+    expect(health.detail).not.toContain('No Astral runtime');
   });
 });
 

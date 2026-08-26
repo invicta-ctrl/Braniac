@@ -79,6 +79,7 @@ export class AstralAdapter {
   private lastSuccessAt: number | null = null;
   private lastErrorAt: number | null = null;
   private lastError: string | null = null;
+  private lastErrorKind: AstralRequestError['kind'] | null = null;
   private astralVersion: string | null = null;
   private toolMode: string | null = null;
   private defaultRoot: string | null = null;
@@ -131,12 +132,14 @@ export class AstralAdapter {
       this.reachable = true;
       this.lastSuccessAt = this.now();
       this.lastError = null;
+      this.lastErrorKind = null;
     } catch (error) {
       // Total outage: keep the last known projects, but stop calling them live.
       this.reachable = false;
       this.lastErrorAt = this.now();
       this.lastError =
         error instanceof AstralRequestError ? error.message : redactErrorMessage(error);
+      this.lastErrorKind = error instanceof AstralRequestError ? error.kind : null;
       this.client.reset();
     } finally {
       this.refreshCount += 1;
@@ -291,7 +294,11 @@ export class AstralAdapter {
   private detail(): string | null {
     if (!this.options.enabled) return 'Disabled in configuration';
     if (!this.reachable) {
-      return `No Astral runtime at ${this.options.config.endpoint}`;
+      // An Astral that answers but rejects the request is a different problem
+      // from one that is not running, and needs a different fix.
+      return this.lastErrorKind === 'auth'
+        ? `Astral at ${this.options.config.endpoint} requires a token; set ${this.options.config.tokenEnvVar}`
+        : `No Astral runtime at ${this.options.config.endpoint}`;
     }
     const version = this.astralVersion === null ? '' : ` ${this.astralVersion}`;
     const mode = this.toolMode === null ? '' : ` · tools=${this.toolMode}`;
