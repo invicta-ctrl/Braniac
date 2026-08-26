@@ -60,6 +60,9 @@ export function createRequestHandler(options: RouterOptions): RequestHandler {
           sendJson(res, 200, snapshot);
           return;
         }
+        case '/api/projects':
+          sendJson(res, 200, { projects: aggregator.getProjects() });
+          return;
         case '/api/config':
           sendJson(res, 200, buildPublicConfig(config, options.configSource));
           return;
@@ -119,6 +122,14 @@ export function buildPublicConfig(config: BraniacConfig, configSource: string): 
       enabled: config.adapters[descriptor.id],
       required: descriptor.required,
     })),
+    astral: {
+      endpoint: config.astral.endpoint,
+      tokenEnvVar: config.astral.tokenEnvVar,
+      // Presence only. The value never leaves the process.
+      tokenConfigured: (process.env[config.astral.tokenEnvVar] ?? '') !== '',
+      refreshIntervalMs: config.astral.refreshIntervalMs,
+      staleAfterMs: config.astral.staleAfterMs,
+    },
     configSource,
   };
 }

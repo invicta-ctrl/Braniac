@@ -4,9 +4,15 @@ Braniac is a local-first AI Mission Control for observing projects, repositories
 
 ## Status
 
-Private alpha, first vertical slice complete: `BR-000A-S1 — Runnable Local Runtime + Machine Telemetry`.
+Private alpha, through `BR-000A-S2 — Astral + Multi-Repository Real State`.
 
-Braniac currently runs locally and shows live, real telemetry for this machine — CPU, physical memory, commit charge, disk, uptime, process summary, and GPU where a source exists — with source and freshness on every value. The Astral, Cognee, Tokscale, and model-router adapter boundaries exist but are not implemented; they report `disabled`/`unconfigured` rather than a status they cannot verify.
+Braniac runs locally and shows live, real state for both the machine and the development environment:
+
+- **Machine** — CPU, physical memory, commit charge, disk, uptime, process summary, and GPU where a source exists;
+- **Projects** — every repository the local Astral Bridge runtime can read, with branch, HEAD, upstream, divergence, worktree state, and the current accepted specification/slice;
+- **Activity** — a bounded log of real transitions, not sampling ticks.
+
+Every value carries its source and freshness. Cognee, Tokscale, and the model router are not implemented; they report `disabled` rather than a status they cannot verify.
 
 The active accepted specification remains `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`; `.codex/CURRENT.md` records the current slice and the next one.
 
@@ -39,6 +45,24 @@ Verification: `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, 
 
 Braniac binds `127.0.0.1` by default and exposes no mutating endpoint.
 
+### Connecting to Astral Bridge
+
+Projects come from a local [Astral Bridge](https://github.com/invicta-ctrl/Astral-Bridge) runtime over its MCP HTTP transport. Braniac reads only — it calls `open_workspace`, `astral_resume`, and `show_changes`, and never a write, staging, commit, push, or process tool.
+
+Point Braniac at the runtime in `config/local.json`:
+
+```json
+{ "astral": { "endpoint": "http://127.0.0.1:8787" } }
+```
+
+If that runtime requires authentication, set the token in the environment — never in a config file:
+
+```bash
+export ASTRAL_BRIDGE_HTTP_TOKEN=...
+```
+
+Repositories appear because Astral lists them in its allowed roots; Braniac hard-codes none. With no Astral running, Braniac stays healthy and every machine view keeps working — the project source simply reports `offline`.
+
 ## Agent entry points
 
 Development agents must begin with:
@@ -69,11 +93,12 @@ The first alpha is intentionally small and functional:
 - SSE live updates
 - install/start/stop/doctor lifecycle
 
-Shipped so far (`BR-000A-S1`): Overview, Machine, Settings; the real system
-adapter; attention rules; a bounded activity stream; SSE live updates; and the
-full local lifecycle. Projects, the standalone Activity view, and the Astral
-adapter arrive with `BR-000A-S2`.
+Shipped so far: all five views, the system and Astral adapters, centralized
+attention rules, a bounded activity stream, SSE live updates, and the full local
+lifecycle. Cognee, Tokscale, the model router, and Cloudflare remote access
+remain for later slices.
 
 See the accepted specification for the exact scope and verification gates, and
-`docs/decisions/ADR-0001-local-runtime-shape.md` for the structural choices this
-slice locked in.
+the decision records for the structural choices each slice locked in:
+`docs/decisions/ADR-0001-local-runtime-shape.md` and
+`docs/decisions/ADR-0002-astral-integration-boundary.md`.

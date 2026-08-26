@@ -116,6 +116,27 @@ export function Settings({ state }: { state: BraniacState }) {
           </p>
         </Panel>
       </div>
+
+      <div className="grid">
+        <Panel title="Project source">
+          <dl className="kv">
+            <dt className="kv__key">Astral endpoint</dt>
+            <dd className="kv__value">{config.astral.endpoint}</dd>
+            <dt className="kv__key">Refresh interval</dt>
+            <dd className="kv__value">{config.astral.refreshIntervalMs} ms</dd>
+            <dt className="kv__key">Stale after</dt>
+            <dd className="kv__value">{config.astral.staleAfterMs} ms</dd>
+            <dt className="kv__key">Token variable</dt>
+            <dd className="kv__value">
+              {config.astral.tokenEnvVar} · {config.astral.tokenConfigured ? 'set' : 'not set'}
+            </dd>
+          </dl>
+          <p className="note">
+            The token is read from the environment and never stored in configuration or returned by
+            any endpoint. Repositories come from the endpoint&rsquo;s allowed roots.
+          </p>
+        </Panel>
+      </div>
     </>
   );
 }

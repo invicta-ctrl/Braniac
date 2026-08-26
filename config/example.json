@@ -21,9 +21,18 @@
   },
   "adapters": {
     "system": true,
-    "astral": false,
+    "astral": { "enabled": true },
     "cognee": false,
     "tokscale": false,
     "modelRouter": false
+  },
+  "astral": {
+    "endpoint": "http://127.0.0.1:8787",
+    "tokenEnvVar": "ASTRAL_BRIDGE_HTTP_TOKEN",
+    "refreshIntervalMs": 15000,
+    "requestTimeoutMs": 10000,
+    "staleAfterMs": 60000,
+    "maxProjects": 12,
+    "changedSampleSize": 6
   }
 }

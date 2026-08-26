@@ -39,25 +39,35 @@ export interface BraniacRuntime {
 export function createRuntime(options: RuntimeOptions): BraniacRuntime {
   const { config } = options;
 
+  /*
+   * Stream attach/detach is only worth logging when it reflects someone
+   * starting or stopping watching. Crossing 0<->1 is the right trigger, but on
+   * its own it still turns a page-reload cycle into two entries each time, and
+   * the activity log is bounded — enough reloads would evict real events. A
+   * quiet period between recorded stream events collapses that noise while
+   * still capturing a genuine "someone opened Braniac".
+   */
+  const STREAM_EVENT_QUIET_MS = 30_000;
+  let lastStreamEventAt = 0;
+
   const hub = new SseHub({
     onClientCountChange: (count, previous) => {
-      // Only the first attach and the last detach are operationally meaningful;
-      // recording every reconnect would flood the bounded activity log.
-      if (previous === 0 && count > 0) {
-        aggregator.record({
-          kind: 'stream.attached',
-          severity: 'info',
-          title: 'Live stream attached',
-          detail: 'A browser is receiving live telemetry.',
-        });
-      } else if (previous > 0 && count === 0) {
-        aggregator.record({
-          kind: 'stream.idle',
-          severity: 'info',
-          title: 'Live stream idle',
-          detail: 'No browser is currently attached.',
-        });
-      }
+      const crossed = (previous === 0 && count > 0) || (previous > 0 && count === 0);
+      if (!crossed) return;
+
+      const now = Date.now();
+      if (now - lastStreamEventAt < STREAM_EVENT_QUIET_MS) return;
+      lastStreamEventAt = now;
+
+      const attached = count > 0;
+      aggregator.record({
+        kind: attached ? 'stream.attached' : 'stream.idle',
+        severity: 'info',
+        title: attached ? 'Live stream attached' : 'Live stream idle',
+        detail: attached
+          ? 'A browser is receiving live telemetry.'
+          : 'No browser is currently attached.',
+      });
     },
   });
 

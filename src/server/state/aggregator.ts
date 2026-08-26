@@ -8,16 +8,19 @@ import type {
   BraniacState,
   HealthResponse,
   HistorySample,
+  ProjectState,
   RuntimeHealth,
   RuntimeStatus,
   SystemSnapshot,
 } from '../../shared/types/core.js';
 import { CONTRACT_VERSION } from '../../shared/types/core.js';
+import { AstralAdapter } from '../adapters/astral/index.js';
 import { pendingAdapterHealth } from '../adapters/registry.js';
 import { SystemAdapter } from '../adapters/system/index.js';
 import { ActivityLog } from '../events/activity-log.js';
 import { AttentionTracker, evaluateAttention } from './attention.js';
 import { RingBuffer } from './history.js';
+import { ProjectTransitionTracker } from './project-events.js';
 
 /**
  * The single sampling loop and the only place normalized Braniac state is built.
@@ -32,6 +35,8 @@ export interface AggregatorOptions {
   version: string;
   /** Injected so tests can substitute a deterministic adapter. */
   systemAdapter?: SystemAdapter;
+  /** Injected so tests can substitute a deterministic project source. */
+  astralAdapter?: AstralAdapter;
   /** Reports the number of attached SSE clients for runtime health. */
   streamClientCount?: () => number;
   now?: () => number;
@@ -47,17 +52,21 @@ export class StateAggregator {
   private readonly streamClientCount: () => number;
 
   private readonly system: SystemAdapter;
+  private readonly astral: AstralAdapter;
   private readonly history: RingBuffer<HistorySample>;
   private readonly activity: ActivityLog;
   private readonly attention = new AttentionTracker();
+  private readonly projectTransitions = new ProjectTransitionTracker();
 
   private readonly stateListeners = new Set<StateListener>();
   private readonly activityListeners = new Set<ActivityListener>();
 
   private fastTimer: ReturnType<typeof setInterval> | null = null;
   private slowTimer: ReturnType<typeof setInterval> | null = null;
+  private astralTimer: ReturnType<typeof setInterval> | null = null;
   private deepInFlight = false;
   private running = false;
+  private projects: ProjectState[] = [];
 
   private startedAt: number;
   private sampleCount = 0;
@@ -87,6 +96,16 @@ export class StateAggregator {
         deepIntervalMs: this.config.sampling.slowIntervalMs,
         primaryPath: process.cwd(),
       });
+
+    this.astral =
+      options.astralAdapter ??
+      new AstralAdapter({
+        enabled: this.config.adapters.astral,
+        config: this.config.astral,
+        // Read at construction and held in memory only; never persisted,
+        // logged, or included in any API payload.
+        token: process.env[this.config.astral.tokenEnvVar] ?? null,
+      });
   }
 
   onState(listener: StateListener): () => void {
@@ -114,29 +133,46 @@ export class StateAggregator {
 
     this.tickFast();
     await this.tickSlow();
+    // The first Astral sweep is deliberately not awaited: Astral may be absent
+    // or slow, and startup must not wait on an optional adapter.
+    void this.tickAstral();
 
     this.fastTimer = setInterval(() => this.tickFast(), this.config.sampling.fastIntervalMs);
     this.slowTimer = setInterval(() => {
       void this.tickSlow();
     }, this.config.sampling.slowIntervalMs);
+    // No timer at all for a disabled project source, rather than a timer that
+    // wakes up only to return immediately.
+    if (this.config.adapters.astral) {
+      this.astralTimer = setInterval(() => {
+        void this.tickAstral();
+      }, this.config.astral.refreshIntervalMs);
+      this.astralTimer.unref?.();
+    }
     this.fastTimer.unref?.();
     this.slowTimer.unref?.();
   }
 
-  /** Release both timers. Safe to call when not running. */
+  /** Release every timer. Safe to call when not running. */
   stop(): void {
     this.running = false;
     if (this.fastTimer !== null) clearInterval(this.fastTimer);
     if (this.slowTimer !== null) clearInterval(this.slowTimer);
+    if (this.astralTimer !== null) clearInterval(this.astralTimer);
     this.fastTimer = null;
     this.slowTimer = null;
+    this.astralTimer = null;
     this.stateListeners.clear();
     this.activityListeners.clear();
   }
 
   /** Number of live sampling timers. Used by leak tests. */
   get timerCount(): number {
-    return (this.fastTimer === null ? 0 : 1) + (this.slowTimer === null ? 0 : 1);
+    return (
+      (this.fastTimer === null ? 0 : 1) +
+      (this.slowTimer === null ? 0 : 1) +
+      (this.astralTimer === null ? 0 : 1)
+    );
   }
 
   private tickFast(): void {
@@ -164,6 +200,29 @@ export class StateAggregator {
     this.emitState();
   }
 
+  /**
+   * Astral sweep on its own cadence.
+   *
+   * The adapter suppresses overlapping sweeps internally, and this runs on a
+   * separate timer from machine telemetry, so however long Astral takes the
+   * 2-second CPU/RAM loop keeps its cadence.
+   */
+  private async tickAstral(): Promise<void> {
+    if (!this.config.adapters.astral) return;
+
+    await this.astral.refresh();
+
+    const now = this.now();
+    this.projects = this.astral.buildProjects(now);
+
+    for (const transition of this.projectTransitions.reconcile(this.projects)) {
+      this.record({ ...transition, at: now });
+    }
+
+    this.refreshAttention(this.system.buildSnapshot(now), now);
+    this.emitState();
+  }
+
   private refreshAttention(snapshot: SystemSnapshot | null, now: number): void {
     const adapters = this.adapterHealth(now);
     this.trackAdapterTransitions(adapters, now);
@@ -172,6 +231,7 @@ export class StateAggregator {
       now,
       thresholds: this.config.thresholds,
       system: snapshot,
+      projects: this.projects,
       history: this.history.toArray(),
       adapters,
       activeSeverities: this.attention.activeSeverities,
@@ -234,7 +294,11 @@ export class StateAggregator {
   }
 
   private adapterHealth(now: number): AdapterHealth[] {
-    return [this.system.health(now), ...pendingAdapterHealth(this.config.adapters)];
+    return [
+      this.system.health(now),
+      this.astral.health(now),
+      ...pendingAdapterHealth(this.config.adapters),
+    ];
   }
 
   getState(): BraniacState {
@@ -245,11 +309,19 @@ export class StateAggregator {
       generatedAt: new Date(now).toISOString(),
       runtime: this.runtimeHealth(now),
       system: snapshot,
+      // Rebuilt on read so freshness ages between sweeps rather than looking
+      // live until the next one lands.
+      projects: this.astral.buildProjects(now),
       history: this.history.toArray(),
       adapters: this.adapterHealth(now),
       attention: this.currentAttention,
       activity: this.activity.list(),
     };
+  }
+
+  /** Normalized projects for the API, without rebuilding the whole envelope. */
+  getProjects(): ProjectState[] {
+    return this.astral.buildProjects(this.now());
   }
 
   getHealth(): HealthResponse {

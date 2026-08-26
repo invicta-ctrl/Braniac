@@ -141,7 +141,8 @@ test('Settings shows the effective local configuration without secrets', async (
 test('unimplemented adapters are labelled truthfully', async ({ page }) => {
   await page.goto('/');
   const adapters = page.getByRole('region', { name: 'Adapters' });
-  await expect(adapters.getByText('Astral Bridge')).toBeVisible();
+  // "Astral Bridge" appears both as the adapter label and inside its detail.
+  await expect(adapters.getByText('Astral Bridge').first()).toBeVisible();
   await expect(adapters.getByText('Disabled in configuration').first()).toBeVisible();
 });
 

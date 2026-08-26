@@ -48,12 +48,38 @@ export interface AdapterToggles {
   modelRouter: boolean;
 }
 
+/**
+ * Astral Bridge connection settings.
+ *
+ * No credential is ever stored here. When the local Astral runtime requires a
+ * token, Braniac reads it from the environment variable named by
+ * `tokenEnvVar`, so the tracked example config stays secret-free and a public
+ * clone needs no edit to remain safe.
+ */
+export interface AstralConfig {
+  /** Base URL of the local Astral HTTP runtime. */
+  endpoint: string;
+  /** Environment variable holding the bearer token, when auth is enabled. */
+  tokenEnvVar: string;
+  /** How often the full repository sweep runs. */
+  refreshIntervalMs: number;
+  /** Hard bound on any single Astral request. */
+  requestTimeoutMs: number;
+  /** Age at which project state stops counting as usable. */
+  staleAfterMs: number;
+  /** Upper bound on repositories tracked, so a large registry cannot flood. */
+  maxProjects: number;
+  /** Changed paths sampled per repository for display. */
+  changedSampleSize: number;
+}
+
 export interface BraniacConfig {
   host: string;
   port: number;
   sampling: SamplingConfig;
   thresholds: ThresholdConfig;
   adapters: AdapterToggles;
+  astral: AstralConfig;
 }
 
 export const DEFAULT_CONFIG: BraniacConfig = {
@@ -79,10 +105,19 @@ export const DEFAULT_CONFIG: BraniacConfig = {
   },
   adapters: {
     system: true,
-    astral: false,
+    astral: true,
     cognee: false,
     tokscale: false,
     modelRouter: false,
+  },
+  astral: {
+    endpoint: 'http://127.0.0.1:8787',
+    tokenEnvVar: 'ASTRAL_BRIDGE_HTTP_TOKEN',
+    refreshIntervalMs: 15000,
+    requestTimeoutMs: 10000,
+    staleAfterMs: 60000,
+    maxProjects: 12,
+    changedSampleSize: 6,
   },
 };
 
@@ -357,18 +392,144 @@ export function validateConfig(input: unknown): ConfigValidationResult {
   }
   const a = DEFAULT_CONFIG.adapters;
   const adapters: AdapterToggles = {
-    system: readBoolean(adaptersRaw, 'system', a.system, 'adapters', errors),
-    astral: readBoolean(adaptersRaw, 'astral', a.astral, 'adapters', errors),
-    cognee: readBoolean(adaptersRaw, 'cognee', a.cognee, 'adapters', errors),
-    tokscale: readBoolean(adaptersRaw, 'tokscale', a.tokscale, 'adapters', errors),
-    modelRouter: readBoolean(adaptersRaw, 'modelRouter', a.modelRouter, 'adapters', errors),
+    system: readToggle(adaptersRaw, 'system', a.system, errors),
+    astral: readToggle(adaptersRaw, 'astral', a.astral, errors),
+    cognee: readToggle(adaptersRaw, 'cognee', a.cognee, errors),
+    tokscale: readToggle(adaptersRaw, 'tokscale', a.tokscale, errors),
+    modelRouter: readToggle(adaptersRaw, 'modelRouter', a.modelRouter, errors),
   };
 
   if (!adapters.system) {
     warnings.push('adapters.system is disabled; Braniac will report no machine telemetry');
   }
 
-  return { config: { host, port, sampling, thresholds, adapters }, errors, warnings };
+  const astral = readAstralConfig(raw, adaptersRaw, errors, warnings);
+
+  return { config: { host, port, sampling, thresholds, adapters, astral }, errors, warnings };
+}
+
+/**
+ * An adapter toggle may be a bare boolean or an object with `enabled`.
+ *
+ * The object form is what adapters with their own settings naturally grow into,
+ * and accepting both means an existing config keeps working unchanged.
+ */
+function readToggle(
+  raw: Unknown | null,
+  key: string,
+  fallback: boolean,
+  errors: string[],
+): boolean {
+  const value = raw?.[key];
+  if (value === undefined) return fallback;
+  if (typeof value === 'boolean') return value;
+
+  const nested = asObject(value);
+  if (nested === null) {
+    errors.push(`adapters.${key} must be a boolean or an object with "enabled"`);
+    return fallback;
+  }
+  return readBoolean(nested, 'enabled', fallback, `adapters.${key}`, errors);
+}
+
+/**
+ * Astral settings, accepted either at the config root (`astral`) or nested
+ * inside `adapters.astral`, since that is where a reader naturally looks.
+ */
+function readAstralConfig(
+  raw: Unknown | null,
+  adaptersRaw: Unknown | null,
+  errors: string[],
+  warnings: string[],
+): AstralConfig {
+  const nested = asObject(adaptersRaw?.astral);
+  const rootLevel = asObject(raw?.astral);
+  if (raw?.astral !== undefined && rootLevel === null) {
+    errors.push('astral must be an object');
+  }
+  const source: Unknown | null =
+    rootLevel !== null || nested !== null ? { ...(nested ?? {}), ...(rootLevel ?? {}) } : null;
+
+  const d = DEFAULT_CONFIG.astral;
+  const endpointRaw = source?.endpoint;
+  let endpoint = d.endpoint;
+  if (typeof endpointRaw === 'string' && endpointRaw.trim() !== '') {
+    endpoint = endpointRaw.trim().replace(/\/+$/, '');
+  } else if (endpointRaw !== undefined) {
+    errors.push('astral.endpoint must be a non-empty string');
+  }
+
+  let parsedEndpoint: URL | null = null;
+  try {
+    parsedEndpoint = new URL(endpoint);
+  } catch {
+    errors.push(`astral.endpoint is not a valid URL (${endpoint})`);
+    endpoint = d.endpoint;
+  }
+  if (parsedEndpoint !== null && !isLoopbackHost(parsedEndpoint.hostname)) {
+    warnings.push(
+      `astral.endpoint ${parsedEndpoint.hostname} is not loopback; Braniac expects a local Astral runtime`,
+    );
+  }
+
+  const tokenEnvRaw = source?.tokenEnvVar;
+  let tokenEnvVar = d.tokenEnvVar;
+  if (typeof tokenEnvRaw === 'string' && tokenEnvRaw.trim() !== '') {
+    tokenEnvVar = tokenEnvRaw.trim();
+  } else if (tokenEnvRaw !== undefined) {
+    errors.push('astral.tokenEnvVar must be a non-empty string');
+  }
+  // A literal credential in config is a mistake worth failing on, not ignoring.
+  if (typeof source?.token === 'string') {
+    errors.push('astral.token is not supported; set the token via the environment instead');
+  }
+
+  const astral: AstralConfig = {
+    endpoint,
+    tokenEnvVar,
+    refreshIntervalMs: clamp(
+      readNumber(source, 'refreshIntervalMs', d.refreshIntervalMs, 'astral', errors),
+      2000,
+      600_000,
+      'astral.refreshIntervalMs',
+      warnings,
+    ),
+    requestTimeoutMs: clamp(
+      readNumber(source, 'requestTimeoutMs', d.requestTimeoutMs, 'astral', errors),
+      1000,
+      120_000,
+      'astral.requestTimeoutMs',
+      warnings,
+    ),
+    staleAfterMs: clamp(
+      readNumber(source, 'staleAfterMs', d.staleAfterMs, 'astral', errors),
+      5000,
+      3_600_000,
+      'astral.staleAfterMs',
+      warnings,
+    ),
+    maxProjects: clamp(
+      readNumber(source, 'maxProjects', d.maxProjects, 'astral', errors),
+      1,
+      100,
+      'astral.maxProjects',
+      warnings,
+    ),
+    changedSampleSize: clamp(
+      readNumber(source, 'changedSampleSize', d.changedSampleSize, 'astral', errors),
+      0,
+      50,
+      'astral.changedSampleSize',
+      warnings,
+    ),
+  };
+
+  if (astral.staleAfterMs <= astral.refreshIntervalMs) {
+    warnings.push('astral.staleAfterMs must exceed astral.refreshIntervalMs; raising it');
+    astral.staleAfterMs = astral.refreshIntervalMs * 3;
+  }
+
+  return astral;
 }
 
 export function isLoopbackHost(host: string): boolean {

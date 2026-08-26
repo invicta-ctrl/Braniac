@@ -4,6 +4,7 @@ import type {
   AttentionItem,
   AttentionSeverity,
   HistorySample,
+  ProjectState,
   SystemSnapshot,
 } from '../../shared/types/core.js';
 
@@ -19,6 +20,8 @@ export interface AttentionInput {
   now: number;
   thresholds: ThresholdConfig;
   system: SystemSnapshot | null;
+  /** Repositories reported by a project source, empty when none is configured. */
+  projects?: ProjectState[];
   history: HistorySample[];
   adapters: AdapterHealth[];
   /**
@@ -140,10 +143,12 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
   }
 
   for (const adapter of input.adapters) {
-    if (adapter.status === 'offline' && adapter.required) {
+    if (adapter.status === 'offline') {
+      // An enabled-but-optional adapter going offline is worth surfacing, but
+      // it must not read as critical: Braniac stays fully usable without it.
       items.push({
         id: `adapter.${adapter.id}.offline`,
-        severity: 'critical',
+        severity: adapter.required ? 'critical' : 'warning',
         title: `${adapter.label} offline`,
         detail: adapter.lastError ?? 'The adapter is enabled but is not reporting any data.',
         source: adapter.id,
@@ -156,6 +161,44 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
         title: `${adapter.label} degraded`,
         detail: adapter.lastError ?? adapter.detail ?? 'The adapter is only partially reporting.',
         source: adapter.id,
+        metricId: null,
+      });
+    }
+  }
+
+  /*
+   * Project rules are deliberately narrow. A dirty worktree is normal working
+   * state, not an incident, so it is surfaced on Projects and in Activity but
+   * never raised here — otherwise every active repository would sit permanently
+   * in the attention list and the list would stop meaning anything.
+   */
+  for (const project of input.projects ?? []) {
+    const name = project.repository.name;
+    if (project.status === 'offline') {
+      items.push({
+        id: `project.${project.repository.projectId}.offline`,
+        severity: 'warning',
+        title: `${name} disconnected`,
+        detail: project.note ?? 'The project source can no longer read this repository.',
+        source: project.source.adapterId,
+        metricId: null,
+      });
+    } else if (project.status === 'blocked') {
+      items.push({
+        id: `project.${project.repository.projectId}.blocked`,
+        severity: 'warning',
+        title: `${name} is blocked`,
+        detail: project.current.step ?? 'The project source reports a blocked state.',
+        source: project.source.adapterId,
+        metricId: null,
+      });
+    } else if (project.source.freshness === 'stale') {
+      items.push({
+        id: `project.${project.repository.projectId}.stale`,
+        severity: 'warning',
+        title: `${name} state is stale`,
+        detail: 'No fresh read from the project source; values shown are last known.',
+        source: project.source.adapterId,
         metricId: null,
       });
     }

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 
+import { Activity } from '../pages/Activity.js';
 import { Machine } from '../pages/Machine.js';
 import { Overview } from '../pages/Overview.js';
+import { Projects } from '../pages/Projects.js';
 import { Settings } from '../pages/Settings.js';
 import { StatusDot } from '../components/primitives.js';
 import { formatPercent, formatRelative } from '../lib/format.js';
@@ -22,11 +24,13 @@ import { useBraniacStream } from '../lib/useBraniacStream.js';
  * views do not justify one.
  */
 
-type ViewId = 'overview' | 'machine' | 'settings';
+type ViewId = 'overview' | 'projects' | 'machine' | 'activity' | 'settings';
 
 const VIEWS: { id: ViewId; label: string }[] = [
   { id: 'overview', label: 'Overview' },
+  { id: 'projects', label: 'Projects' },
   { id: 'machine', label: 'Machine' },
+  { id: 'activity', label: 'Activity' },
   { id: 'settings', label: 'Settings' },
 ];
 
@@ -98,13 +102,6 @@ export function App() {
             )}
           </button>
         ))}
-        <div className="nav__future">
-          Not in this slice
-          <ul>
-            <li>Projects — BR-000A-S2</li>
-            <li>Activity view — BR-000A-S2</li>
-          </ul>
-        </div>
       </nav>
 
       <main className="main">
@@ -120,7 +117,9 @@ export function App() {
               </p>
             )}
             {view === 'overview' && <Overview state={state} attention={attention} />}
+            {view === 'projects' && <Projects state={state} />}
             {view === 'machine' && <Machine state={state} attention={attention} />}
+            {view === 'activity' && <Activity state={state} />}
             {view === 'settings' && <Settings state={state} />}
           </>
         )}

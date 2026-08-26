@@ -169,6 +169,74 @@ export interface SystemSnapshot {
   processes: ProcessSnapshot;
 }
 
+/** Identity of a repository/worktree as Braniac knows it. */
+export interface RepositoryRef {
+  /**
+   * Stable key derived from the exact workspace root.
+   *
+   * Never the display name: two worktrees of one repository, or two
+   * repositories with the same folder name, must not collide.
+   */
+  projectId: string;
+  /** Adapter-native workspace handle, when the source provides one. */
+  workspaceId: string | null;
+  /** Basename of the workspace root. */
+  name: string;
+  /** Absolute workspace root. A future remote profile would omit this. */
+  root: string | null;
+  /** Shortened root for display, e.g. `…/Codex/Astral-Bridge`. */
+  rootDisplay: string | null;
+}
+
+/** Normalized Git state. Every field is independently nullable. */
+export interface GitState {
+  branch: string | null;
+  /** Full commit SHA; the UI abbreviates. */
+  head: string | null;
+  upstream: string | null;
+  ahead: number | null;
+  behind: number | null;
+  /** Null when the source could not determine cleanliness. */
+  dirty: boolean | null;
+  changedFiles: number | null;
+  /** Line counts across the working tree, when the source reports them. */
+  additions: number | null;
+  deletions: number | null;
+  /** Bounded, already-redacted sample of changed paths. */
+  changedSample: string[];
+}
+
+/** Current accepted work, as reported by the source — never inferred. */
+export interface ProjectCurrent {
+  spec: string | null;
+  slice: string | null;
+  step: string | null;
+  nextAction: string | null;
+  /** Source-native recovery/checkpoint state, when exposed. */
+  recoveryState: string | null;
+}
+
+export type ProjectStatus = 'active' | 'idle' | 'blocked' | 'offline' | 'unknown';
+
+/** One repository/workspace, normalized. */
+export interface ProjectState {
+  repository: RepositoryRef;
+  git: GitState;
+  current: ProjectCurrent;
+  status: ProjectStatus;
+  /**
+   * True for the source's primary/default workspace.
+   *
+   * Deliberately not "the workspace Braniac last opened": reading a workspace
+   * can change which one a source considers current, and a status view must
+   * not define the answer it reports.
+   */
+  selected: boolean;
+  /** Redacted reason this project is degraded, when it is. */
+  note: string | null;
+  source: SourceMetadata;
+}
+
 export type RuntimeStatus = 'starting' | 'healthy' | 'degraded';
 
 export interface RuntimeHealth {
@@ -196,6 +264,8 @@ export interface BraniacState {
   generatedAt: string;
   runtime: RuntimeHealth;
   system: SystemSnapshot | null;
+  /** Repositories/workspaces reachable through a project source. */
+  projects: ProjectState[];
   history: HistorySample[];
   adapters: AdapterHealth[];
   attention: AttentionItem[];
@@ -226,6 +296,15 @@ export interface PublicConfigView {
     staleAfterMs: number;
   };
   adapters: { id: string; label: string; enabled: boolean; required: boolean }[];
+  /** Astral connection settings. Carries the env var *name*, never its value. */
+  astral: {
+    endpoint: string;
+    tokenEnvVar: string;
+    /** Whether that variable is set, so the operator can tell without it leaking. */
+    tokenConfigured: boolean;
+    refreshIntervalMs: number;
+    staleAfterMs: number;
+  };
   /** Where the effective configuration came from; never a secret value. */
   configSource: string;
 }

@@ -22,6 +22,9 @@ beforeEach(async () => {
       host: '127.0.0.1',
       port: 0,
       sampling: { ...DEFAULT_CONFIG.sampling, fastIntervalMs: 500, slowIntervalMs: 10_000 },
+      // Stream behaviour only; the project source has its own suites and would
+      // otherwise couple these results to a live Astral runtime.
+      adapters: { ...DEFAULT_CONFIG.adapters, astral: false },
     },
     version: 'test',
     configSource: 'test-defaults',
@@ -209,7 +212,12 @@ describe('SSE resource safety', () => {
     controller.abort();
     // Re-create for the afterEach hook.
     runtime = createRuntime({
-      config: { ...DEFAULT_CONFIG, host: '127.0.0.1', port: 0 },
+      config: {
+        ...DEFAULT_CONFIG,
+        host: '127.0.0.1',
+        port: 0,
+        adapters: { ...DEFAULT_CONFIG.adapters, astral: false },
+      },
       version: 'test',
       configSource: 'test-defaults',
       clientRoot: null,

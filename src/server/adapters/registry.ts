@@ -21,15 +21,18 @@ export interface AdapterDescriptor {
 
 export const ADAPTER_REGISTRY: readonly AdapterDescriptor[] = [
   { id: 'system', label: 'System telemetry', required: true, plannedIn: null },
-  { id: 'astral', label: 'Astral Bridge', required: false, plannedIn: 'BR-000A-S2' },
-  { id: 'cognee', label: 'Cognee memory', required: false, plannedIn: 'BR-000A-S2+' },
-  { id: 'tokscale', label: 'Tokscale usage', required: false, plannedIn: 'BR-000A-S2+' },
-  { id: 'modelRouter', label: 'Model router', required: false, plannedIn: 'BR-000A-S2+' },
+  { id: 'astral', label: 'Astral Bridge', required: false, plannedIn: null },
+  { id: 'cognee', label: 'Cognee memory', required: false, plannedIn: 'a later slice' },
+  { id: 'tokscale', label: 'Tokscale usage', required: false, plannedIn: 'a later slice' },
+  { id: 'modelRouter', label: 'Model router', required: false, plannedIn: 'a later slice' },
 ];
+
+/** Adapters that have a real implementation and report their own health. */
+const IMPLEMENTED = new Set(['system', 'astral']);
 
 /** Health entries for every adapter that has no implementation in this slice. */
 export function pendingAdapterHealth(toggles: AdapterToggles): AdapterHealth[] {
-  return ADAPTER_REGISTRY.filter((descriptor) => descriptor.id !== 'system').map((descriptor) => {
+  return ADAPTER_REGISTRY.filter((descriptor) => !IMPLEMENTED.has(descriptor.id)).map((descriptor) => {
     const enabled = toggles[descriptor.id];
     return {
       id: descriptor.id,
