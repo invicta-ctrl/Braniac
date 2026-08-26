@@ -5,7 +5,7 @@
 **Active slice:** `BR-000A — Private Functional Alpha` (IN PROGRESS — sliced; S1, S1R, and S2 closed, later slices outstanding)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Current HEAD:** `bef501a` — `feat(br-000a-s2): integrate Astral for real multi-repository state` (this pointer commit follows it)
+**Current HEAD:** `ec78476` — end of the `BR-000A-S2` commit range `bef501a..ec78476`
 **Working tree:** CLEAN
 **Verification:** GREEN
 **Next slice:** `BR-000A-S3 — Alpha Completion and Degraded-Path Closure`
@@ -17,7 +17,7 @@
 | `BR-000A-S2` — Astral + Multi-Repository Real State | COMPLETE |
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | NOT STARTED |
 
-**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation)
+**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix)
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
@@ -156,7 +156,7 @@ Recovery was automatic with no Braniac restart. Machine sampling continued throu
 | `npm run lint` | pass |
 | `npm test` | pass — 216 tests, 13 files (was 145) |
 | `npm run build` | pass |
-| `npx playwright test` | pass — 28 passed, 2 skipped; stable across repeat runs |
+| `npx playwright test` | pass — 28 passed, 2 skipped with a project source reachable; 26 passed, 4 skipped without one (the project-dependent specs skip with a stated reason rather than failing). Stable across repeat runs. |
 | `npm run doctor` / `status` | pass |
 | Real multi-repository state | pass — see table above |
 | Astral outage / recovery | pass — see table above |
