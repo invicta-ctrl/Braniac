@@ -1,0 +1,35 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+*.local
+
+# Braniac runtime state
+.braniac/
+data/
+logs/
+*.log
+*.pid
+
+# Local orchestration/recovery state
+.astral-bridge/
+.ai-bridge/
+.claude/settings.local.json
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Temporary files
+tmp/
+temp/
+*.tmp

@@ -1,0 +1,11 @@
+{
+  "host": "127.0.0.1",
+  "port": 7410,
+  "adapters": {
+    "astral": true,
+    "system": true,
+    "cognee": true,
+    "tokscale": true,
+    "modelRouter": true
+  }
+}
