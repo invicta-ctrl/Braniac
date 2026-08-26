@@ -39,7 +39,10 @@ export function MetricRow({
           aria-valuemax={100}
           aria-valuetext={formatPercent(percent)}
         >
-          <div className={barClass(tone)} style={{ width: `${Math.min(100, percent)}%` }} />
+          <div
+            className={barClass(tone)}
+            style={{ transform: `scaleX(${Math.min(100, Math.max(0, percent)) / 100})` }}
+          />
         </div>
       )}
 

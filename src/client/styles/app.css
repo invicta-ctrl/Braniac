@@ -344,11 +344,17 @@ body {
   margin-top: 3px;
 }
 
+/*
+ * Scaled rather than resized: the fill spans the track and is squashed to the
+ * current value. Animating width would relayout on every sample, and a console
+ * that samples continuously should not pay layout cost to draw its own bars.
+ */
 .bar__fill {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 0;
+  transform-origin: left center;
   background: var(--ok);
-  transition: width 320ms ease, background-color 200ms ease;
+  transition: transform 320ms ease, background-color 200ms ease;
 }
 
 .bar__fill--warn {

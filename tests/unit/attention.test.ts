@@ -188,12 +188,15 @@ describe('isCpuSustained', () => {
 });
 
 describe('evaluateAttention — hysteresis', () => {
+  const activeAs = (severity: 'warning' | 'critical') =>
+    new Map([['memory.physical.pressure', severity] as const]);
+
   it('holds a raised item while the value hovers just under the threshold', () => {
     // 78% is below the 80% warn threshold but within the 3-point release band.
     const items = evaluateAttention({
       ...base,
       system: snapshot([metric('memory.physical', 78)]),
-      activeIds: new Set(['memory.physical.pressure']),
+      activeSeverities: activeAs('warning'),
     });
     expect(items[0]?.id).toBe('memory.physical.pressure');
   });
@@ -202,7 +205,7 @@ describe('evaluateAttention — hysteresis', () => {
     const items = evaluateAttention({
       ...base,
       system: snapshot([metric('memory.physical', 76.9)]),
-      activeIds: new Set(['memory.physical.pressure']),
+      activeSeverities: activeAs('warning'),
     });
     expect(items).toEqual([]);
   });
@@ -212,25 +215,67 @@ describe('evaluateAttention — hysteresis', () => {
     expect(items).toEqual([]);
   });
 
-  it('does not flap when a value oscillates across the threshold', () => {
+  it('requires the full critical threshold to escalate from a warning', () => {
+    // 90% is inside the relaxed critical band (92 - 3) but must not escalate,
+    // or a value resting near 90% would toggle severity on every sample.
+    const held = evaluateAttention({
+      ...base,
+      system: snapshot([metric('memory.physical', 90)]),
+      activeSeverities: activeAs('warning'),
+    });
+    expect(held[0]?.severity).toBe('warning');
+
+    const escalated = evaluateAttention({
+      ...base,
+      system: snapshot([metric('memory.physical', 92)]),
+      activeSeverities: activeAs('warning'),
+    });
+    expect(escalated[0]?.severity).toBe('critical');
+  });
+
+  it('holds critical until the value falls through the relaxed critical band', () => {
+    const stillCritical = evaluateAttention({
+      ...base,
+      system: snapshot([metric('memory.physical', 90)]),
+      activeSeverities: activeAs('critical'),
+    });
+    expect(stillCritical[0]?.severity).toBe('critical');
+
+    const deescalated = evaluateAttention({
+      ...base,
+      system: snapshot([metric('memory.physical', 88.5)]),
+      activeSeverities: activeAs('critical'),
+    });
+    expect(deescalated[0]?.severity).toBe('warning');
+  });
+
+  it('does not flap when a value oscillates across the warn threshold', () => {
     // Regression: a machine sitting at ~80% RAM previously raised and cleared
     // the same item every sampling tick, flooding the activity log.
+    expect(countTransitions([80.2, 79.8, 80.4, 79.5, 80.1, 79.9, 80.3])).toBe(1);
+  });
+
+  it('does not flap between warning and critical near the critical threshold', () => {
+    // Regression: under real load at ~89-90% RAM the item alternated between
+    // "Physical memory pressure" and "Physical memory critical" every 2s.
+    expect(countTransitions([90.0, 89.4, 88.6, 90.0, 89.7, 88.9, 90.1])).toBe(1);
+  });
+
+  /** Raise/clear/escalate transitions produced by a run of RAM percentages. */
+  function countTransitions(percentages: number[]): number {
     const tracker = new AttentionTracker();
     let transitions = 0;
-
-    [80.2, 79.8, 80.4, 79.5, 80.1, 79.9, 80.3].forEach((percent, index) => {
+    percentages.forEach((percent, index) => {
       const raised = evaluateAttention({
         ...base,
         system: snapshot([metric('memory.physical', percent)]),
-        activeIds: new Set(tracker.activeIds),
+        activeSeverities: tracker.activeSeverities,
       });
       const result = tracker.reconcile(raised, NOW + index * 2000);
       transitions += result.opened.length + result.closed.length;
     });
-
-    expect(transitions).toBe(1);
-    expect(tracker.activeIds).toEqual(['memory.physical.pressure']);
-  });
+    return transitions;
+  }
 });
 
 describe('AttentionTracker', () => {

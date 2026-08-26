@@ -22,10 +22,11 @@ export interface AttentionInput {
   history: HistorySample[];
   adapters: AdapterHealth[];
   /**
-   * Items raised on the previous tick. Rules relax their thresholds for these
-   * so a value hovering on a boundary does not flap.
+   * Severity each item was raised at on the previous tick. Rules relax the
+   * boundary an item would fall back across, so a value hovering on a
+   * threshold neither clears nor changes severity every tick.
    */
-  activeIds?: ReadonlySet<string>;
+  activeSeverities?: ReadonlyMap<string, AttentionSeverity>;
 }
 
 /** Raised item without the `since` timestamp, which the tracker owns. */
@@ -34,20 +35,33 @@ type RaisedItem = Omit<AttentionItem, 'since'>;
 export function evaluateAttention(input: AttentionInput): RaisedItem[] {
   const items: RaisedItem[] = [];
   const { thresholds } = input;
-  const active = input.activeIds ?? new Set<string>();
+  const active = input.activeSeverities ?? new Map<string, AttentionSeverity>();
 
   const metric = (id: string) => input.system?.metrics.find((entry) => entry.id === id) ?? null;
-  /** Threshold relaxation applied while an item is already raised. */
-  const relaxFor = (id: string) => (active.has(id) ? thresholds.hysteresisPercent : 0);
+
+  /**
+   * Thresholds for one item, relaxed only on the boundaries it could fall back
+   * across. An item raised as a warning still needs the full critical
+   * threshold to escalate; relaxing that too would make a value sitting just
+   * under it oscillate between severities on every sample.
+   */
+  const bandFor = (id: string, warnAt: number, criticalAt: number) => {
+    const current = active.get(id);
+    const relax = thresholds.hysteresisPercent;
+    return {
+      warnAt: current === undefined ? warnAt : warnAt - relax,
+      criticalAt: current === 'critical' ? criticalAt - relax : criticalAt,
+    };
+  };
 
   const memory = metric('memory.physical');
   if (memory?.available && memory.percent !== null) {
-    const relax = relaxFor('memory.physical.pressure');
-    const severity = severityFor(
-      memory.percent,
-      thresholds.memoryWarnPercent - relax,
-      thresholds.memoryCriticalPercent - relax,
+    const band = bandFor(
+      'memory.physical.pressure',
+      thresholds.memoryWarnPercent,
+      thresholds.memoryCriticalPercent,
     );
+    const severity = severityFor(memory.percent, band.warnAt, band.criticalAt);
     if (severity !== null) {
       items.push({
         id: 'memory.physical.pressure',
@@ -67,12 +81,12 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
 
   const commit = metric('memory.commit');
   if (commit?.available && commit.percent !== null) {
-    const relax = relaxFor('memory.commit.pressure');
-    const severity = severityFor(
-      commit.percent,
-      thresholds.commitWarnPercent - relax,
-      thresholds.commitCriticalPercent - relax,
+    const band = bandFor(
+      'memory.commit.pressure',
+      thresholds.commitWarnPercent,
+      thresholds.commitCriticalPercent,
     );
+    const severity = severityFor(commit.percent, band.warnAt, band.criticalAt);
     if (severity !== null) {
       items.push({
         id: 'memory.commit.pressure',
@@ -91,8 +105,8 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
   }
 
   const disk = metric('disk.primary');
-  const diskWarnAt = thresholds.diskWarnPercent - relaxFor('disk.primary.pressure');
-  if (disk?.available && disk.percent !== null && disk.percent >= diskWarnAt) {
+  const diskBand = bandFor('disk.primary.pressure', thresholds.diskWarnPercent, 101);
+  if (disk?.available && disk.percent !== null && disk.percent >= diskBand.warnAt) {
     items.push({
       id: 'disk.primary.pressure',
       severity: 'warning',
@@ -110,7 +124,8 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
 
   // CPU is evaluated over a window: a single busy sample is normal, a sustained
   // run of them is worth surfacing.
-  if (isCpuSustained(input.history, thresholds, relaxFor('cpu.usage.sustained'))) {
+  const cpuRelax = active.has('cpu.usage.sustained') ? thresholds.hysteresisPercent : 0;
+  if (isCpuSustained(input.history, thresholds, cpuRelax)) {
     const latest = input.history[input.history.length - 1]?.cpuPercent ?? null;
     items.push({
       id: 'cpu.usage.sustained',
@@ -263,6 +278,11 @@ export class AttentionTracker {
 
   get activeIds(): string[] {
     return [...this.active.keys()];
+  }
+
+  /** Severity each currently raised item was last reported at. */
+  get activeSeverities(): ReadonlyMap<string, AttentionSeverity> {
+    return new Map([...this.active].map(([id, entry]) => [id, entry.severity]));
   }
 }
 

@@ -174,7 +174,7 @@ export class StateAggregator {
       system: snapshot,
       history: this.history.toArray(),
       adapters,
-      activeIds: new Set(this.attention.activeIds),
+      activeSeverities: this.attention.activeSeverities,
     });
 
     const { items, opened, closed } = this.attention.reconcile(raised, now);
