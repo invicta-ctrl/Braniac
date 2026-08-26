@@ -2,21 +2,22 @@
 
 **State:** AUTHORIZED_FOR_NEXT_SLICE
 **Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`
-**Active slice:** `BR-000A — Private Functional Alpha` (IN PROGRESS — sliced; S1 and S1R closed, later slices outstanding)
+**Active slice:** `BR-000A — Private Functional Alpha` (IN PROGRESS — sliced; S1, S1R, and S2 closed, later slices outstanding)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Current HEAD:** `a5866e5` — `fix(br-000a-s1r): finish attention contract migration and cover bar rendering`
+**Current HEAD:** `bef501a` — `feat(br-000a-s2): integrate Astral for real multi-repository state` (this pointer commit follows it)
 **Working tree:** CLEAN
 **Verification:** GREEN
-**Next slice:** `BR-000A-S2 — Astral + Multi-Repository Real State`
+**Next slice:** `BR-000A-S3 — Alpha Completion and Degraded-Path Closure`
 
 | Slice | Status |
 | --- | --- |
 | `BR-000A-S1` — Runnable Local Runtime + Machine Telemetry | COMPLETE |
 | `BR-000A-S1R` — Baseline stabilization and closure | COMPLETE |
-| `BR-000A-S2` — Astral + Multi-Repository Real State | NOT STARTED |
+| `BR-000A-S2` — Astral + Multi-Repository Real State | COMPLETE |
+| `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | NOT STARTED |
 
-**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure)
+**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation)
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
@@ -96,18 +97,104 @@ Verification re-run in full against the current tree:
 
 Regression coverage added: `barScale` clamping, fractional precision, `NaN` and infinity handling, metric/adapter tone derivation, and attention merge ordering (`tests/unit/metric-view.test.ts`); plus a browser assertion that every bar's rendered fill matches its `aria-valuenow` within a pixel, never exceeds its track, is anchored left, and animates `transform` rather than `width`.
 
+## Completed: BR-000A-S2 — Astral + Multi-Repository Real State
+
+Braniac is now aware of the development environment, not only the machine it runs on.
+
+### Astral integration
+
+- **Interface:** MCP over the local Astral HTTP runtime — `GET /healthz` for the heartbeat and allowed-root registry, `POST /mcp` (Streamable HTTP) for tools. Verified against **Astral Bridge 0.31.0**, `runtime_source: repository-native`.
+- **Client:** `src/server/adapters/astral/client.ts`, ~300 lines of JSON-RPC. No new runtime dependency; Braniac still ships zero.
+- **Tools used, read-only:** `open_workspace`, `astral_resume`, `show_changes`. An integration test asserts the exact call set, so a future change cannot widen it quietly. No write, staging, commit, push, branch, managed-process, or handoff tool is reachable from Braniac.
+- **Auth:** optional bearer token read from the environment variable named by `astral.tokenEnvVar`. Never written to configuration, logged, or returned by any endpoint; `/api/config` reports only whether it is set.
+- Works against Astral's default `standard` tool mode; `full` is not required.
+
+### Delivered
+
+- normalized `RepositoryRef`, `GitState`, `ProjectCurrent`, and `ProjectState` contracts, with `projects` added to the state envelope and a `/api/projects` route;
+- project identity as a hash of the normalized absolute root, so two worktrees or two identically named repositories can never share state;
+- a project source on its own 15s timer with in-flight suppression, which cannot delay the 2s machine loop and is not armed at all when disabled;
+- Projects view with a read-only detail panel, and the standalone Activity view with filtering;
+- Overview extended with a project summary and real Astral adapter health;
+- project transition events (connected, branch changed, HEAD changed, dirty/clean, slice changed, degraded/recovered, disconnected) emitted on change only;
+- attention rules for a disconnected, blocked, or stale project, and a **warning** — never critical — for an enabled-but-offline optional source.
+
+### Real multi-repository evidence
+
+Two independent repositories, read simultaneously through one Astral runtime:
+
+| | Braniac | Astral Bridge |
+| --- | --- | --- |
+| projectId | `prj_47559d093a846f92` | `prj_0cbf7d870d7402b8` |
+| workspace | `ws_d4a4e998246ab81fc1b106ad` | `ws_8ff402470df0f4269ac1252d` |
+| branch | `feature/br-000-private-alpha` | `feature/ab-002-chatgpt-control-surface` |
+| HEAD | `a87fca5f37ec…` | `c04e56ad21b3…` |
+| upstream | none | `origin/feature/ab-002-chatgpt-control-surface` |
+| worktree | dirty (S2 work in progress) | dirty, 4 files, +292/−22 |
+| current slice | none recorded | `AB-002.3 → AB-002.8 Autonomous Completion` |
+| recovery | `MISSING` | `VALID` |
+
+Distinct ids, branches, and HEADs; no field of one repository appeared on the other. Neither repository is named anywhere in Braniac's product code — both appear because Astral lists them as allowed roots.
+
+### Outage and recovery, verified against the live runtime
+
+Stopping the real Astral process mid-session and restarting it:
+
+| Phase | Braniac | System adapter | Astral | Projects |
+| --- | --- | --- | --- | --- |
+| before | healthy | healthy | healthy | `active` / live |
+| during outage | **healthy** | **healthy** | offline | `offline` / offline, values retained but never labelled live |
+| after restart | healthy | healthy | healthy | `active` / live |
+
+Recovery was automatic with no Braniac restart. Machine sampling continued throughout (sample counter 528 → 536 during the outage). The whole cycle produced 6 transition events, not one per poll, and attention raised warnings only.
+
+### S2 verification
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test` | pass — 216 tests, 13 files (was 145) |
+| `npm run build` | pass |
+| `npx playwright test` | pass — 28 passed, 2 skipped; stable across repeat runs |
+| `npm run doctor` / `status` | pass |
+| Real multi-repository state | pass — see table above |
+| Astral outage / recovery | pass — see table above |
+| SSE propagation of project state | pass — projects arrive in stream frames with no client request |
+| Machine telemetry unaffected | pass — S1 views and cadence unchanged |
+| Secret scan of every endpoint | pass — no token in `/api/state`, `/api/projects`, `/api/config`, `/api/health` |
+| `git diff --check` and full diff review | pass |
+
+Resource behaviour: one added timer (three total: fast, deep, Astral), bounded history (capped at 120), bounded activity, projects bounded by `astral.maxProjects`, stream clients return to zero after 20 reconnect cycles.
+
+Two defects were found and fixed during verification:
+
+- **stream-event noise** — a page-reload cycle recorded two activity entries each time, so 20 reconnects filled the bounded log with 40 stream events and would have evicted real ones. Stream attach/idle is now rate-limited to one entry per quiet period; the same soak now records 8 events instead of 45.
+- **a literal NUL byte** in `tests/integration/api.test.ts`, present since S1, which made Git treat the file as binary and excluded it from textual diff review. Removed, and the assertion it sat in rewritten so it cannot silently become a no-op.
+
 ## Known limitations carried forward
 
-- Astral, Cognee, Tokscale, and the model router are reported as `disabled`; their adapter boundaries exist but have no implementation.
-- The Projects and standalone Activity views from the specification are not built; the navigation names them as belonging to the next slice, without placeholder functionality.
+- **Astral exposes no commit history.** `astral_resume` reports the current HEAD, but neither `standard` nor `full` tool mode offers a `git log` equivalent, and reading `.git` directly is blocked by Astral's own `blockedGlobs` — correctly. "Recent commits" is therefore absent from the contract rather than faked. The smallest exact capability gap to close in Astral is a read-only bounded `git_log`-style tool; Braniac must not grow its own Git execution path to fill it. Recorded in `docs/decisions/ADR-0002-astral-integration-boundary.md`.
+- Ahead/behind is reported only when the porcelain header carries it, which requires a configured upstream.
+- A repository with no Astral recovery checkpoint reports no specification or slice. That is accurate — Braniac deliberately does not parse other repositories' pointer files.
+- Reading a workspace makes it Astral's selected workspace, so `selected` is taken from the runtime's default root instead; Braniac's own reads must not define the answer it reports.
+- Cognee, Tokscale, and the model router are reported as `disabled`; their adapter boundaries exist but have no implementation.
 - Piping the stdout of `scripts/start.ps1` does not observe end-of-output until Braniac stops, because Windows hands inheritable handles down to the detached runtime. Interactive use and `npm start` are unaffected; this is documented in `scripts/lib/invoke-braniac.ps1` and `scripts/braniac.mjs`.
 - GPU telemetry depends on `nvidia-smi`; it degrades to unavailable rather than being approximated.
 
 ## Next slice — CLEARED TO START
 
-`BR-000A-S2 — Astral + Multi-Repository Real State`
+`BR-000A-S3 — Alpha Completion and Degraded-Path Closure`
 
-S2 readiness gate, confirmed in the S1R run:
+Chosen as the smallest remaining gap in the accepted specification, not the next numbered capability. With machine telemetry (S1) and repository state (S2) both real, what BR-000 still asks for and does not yet have is the *completeness* of the alpha rather than another integration:
+
+1. **Verification items the specification lists that remain unproven** — fresh-clone install on a machine without the developer's state, and boot with optional adapters absent from a clean configuration.
+2. **Degraded-path closure** — Settings still has no way to see or correct a misconfigured Astral endpoint, and the empty/disabled paths for the remaining adapters have never been exercised in a browser.
+3. **Cloudflare readiness at the configuration level** — required by the specification as structure, not deployment, and currently unaddressed.
+
+Cognee, Tokscale, Context Vault, and the model router remain separate later integrations. Do not begin any of them, or any remote-control work, without an amended pointer.
+
+### Prior gate — S2 readiness, confirmed in the S1R run
 
 | Condition | State |
 | --- | --- |

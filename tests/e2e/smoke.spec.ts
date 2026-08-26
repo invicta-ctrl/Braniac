@@ -82,15 +82,6 @@ test('metric bars render the value they report', async ({ page }) => {
     expect(bar.ariaNow).toBeGreaterThanOrEqual(0);
     expect(bar.ariaNow).toBeLessThanOrEqual(100);
 
-    // The drawn fill must match the announced value, not merely be non-empty.
-    const renderedPercent = (bar.fillWidth / bar.trackWidth) * 100;
-    expect(renderedPercent, `${bar.label} rendered vs aria-valuenow`).toBeGreaterThan(
-      bar.ariaNow - 2,
-    );
-    expect(renderedPercent, `${bar.label} rendered vs aria-valuenow`).toBeLessThan(
-      bar.ariaNow + 2,
-    );
-
     // Never wider than its track, and anchored to the left edge.
     expect(bar.fillWidth).toBeLessThanOrEqual(bar.trackWidth + 1);
     expect(bar.transformOrigin.startsWith('0px')).toBe(true);
@@ -99,6 +90,29 @@ test('metric bars render the value they report', async ({ page }) => {
     expect(bar.transitionProperty).not.toContain('width');
     expect(bar.transitionProperty).toContain('transform');
   }
+
+  /*
+   * The drawn fill must match the announced value. Polled rather than compared
+   * once: the fill eases over ~320ms, and telemetry updates every 2s, so a
+   * single snapshot can legitimately catch the bar mid-transition toward a
+   * value the DOM already reports.
+   */
+  await expect
+    .poll(
+      async () =>
+        page.$$eval('.bar', (tracks) =>
+          tracks.every((track) => {
+            const fill = track.querySelector('.bar__fill') as HTMLElement;
+            const aria = Number(track.getAttribute('aria-valuenow'));
+            const trackWidth = track.getBoundingClientRect().width;
+            if (trackWidth === 0) return false;
+            const rendered = (fill.getBoundingClientRect().width / trackWidth) * 100;
+            return Math.abs(rendered - aria) < 2;
+          }),
+        ),
+      { timeout: 10_000, intervals: [200] },
+    )
+    .toBe(true);
 });
 
 test('Machine view shows real processes and host detail', async ({ page }) => {

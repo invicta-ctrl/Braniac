@@ -128,11 +128,26 @@ describe('GET /api/config', () => {
     expect(body.sampling.fastIntervalMs).toBe(500);
     expect(body.adapters.map((adapter) => adapter.id)).toContain('astral');
 
-    // Nothing resembling a credential or an environment dump may appear.
+    // The Astral block names the environment variable holding the token and
+    // reports whether it is set, so that the operator can diagnose auth without
+    // the value ever leaving the process. Both are metadata, not credentials.
+    expect(body.astral.tokenEnvVar).toBe('ASTRAL_BRIDGE_HTTP_TOKEN');
+    expect(typeof body.astral.tokenConfigured).toBe('boolean');
+    expect(body.astral.endpoint).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+
+    // No credential value or environment dump may appear. Checked by shape
+    // rather than by the word "token", which legitimately names a variable.
     const serialized = JSON.stringify(body).toLowerCase();
-    for (const forbidden of ['token', 'secret', 'password', 'apikey', 'api_key', 'cookie', 'authorization']) {
+    for (const forbidden of ['secret', 'password', 'apikey', 'api_key', 'cookie', 'bearer ']) {
       expect(serialized).not.toContain(forbidden);
     }
+    // Nothing that looks like an opaque credential: a long unbroken run of
+    // token-ish characters. The environment variable *name* is documented and
+    // expected, so it is the one allowed match; anything else is a leak.
+    const suspicious = (JSON.stringify(body).match(/"[A-Za-z0-9+/_-]{24,}"/g) ?? []).filter(
+      (value) => value !== `"${body.astral.tokenEnvVar}"`,
+    );
+    expect(suspicious).toEqual([]);
   });
 });
 
