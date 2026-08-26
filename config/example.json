@@ -1,11 +1,29 @@
 {
   "host": "127.0.0.1",
   "port": 7410,
+  "sampling": {
+    "fastIntervalMs": 2000,
+    "slowIntervalMs": 15000,
+    "historySamples": 120,
+    "activityLimit": 100,
+    "topProcessCount": 8
+  },
+  "thresholds": {
+    "memoryWarnPercent": 80,
+    "memoryCriticalPercent": 92,
+    "commitWarnPercent": 80,
+    "commitCriticalPercent": 92,
+    "diskWarnPercent": 90,
+    "cpuWarnPercent": 90,
+    "cpuSustainedSamples": 5,
+    "hysteresisPercent": 3,
+    "staleAfterMs": 20000
+  },
   "adapters": {
-    "astral": true,
     "system": true,
-    "cognee": true,
-    "tokscale": true,
-    "modelRouter": true
+    "astral": false,
+    "cognee": false,
+    "tokscale": false,
+    "modelRouter": false
   }
 }

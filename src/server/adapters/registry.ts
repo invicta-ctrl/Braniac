@@ -1,0 +1,48 @@
+import type { AdapterHealth } from '../../shared/types/core.js';
+import type { AdapterToggles } from '../../shared/schemas/config.js';
+
+/**
+ * Adapter identity registry.
+ *
+ * The Astral, Cognee, Tokscale, and model-router adapter boundaries are
+ * preserved from the accepted architecture but are not implemented in this
+ * slice. They are reported with an explicitly truthful status — `disabled` when
+ * configuration turned them off, `unconfigured` when enabled but not yet
+ * implemented — so the UI never implies a live integration that does not exist.
+ */
+
+export interface AdapterDescriptor {
+  id: keyof AdapterToggles;
+  label: string;
+  required: boolean;
+  /** Slice that implements the adapter, surfaced as truthful detail text. */
+  plannedIn: string | null;
+}
+
+export const ADAPTER_REGISTRY: readonly AdapterDescriptor[] = [
+  { id: 'system', label: 'System telemetry', required: true, plannedIn: null },
+  { id: 'astral', label: 'Astral Bridge', required: false, plannedIn: 'BR-000A-S2' },
+  { id: 'cognee', label: 'Cognee memory', required: false, plannedIn: 'BR-000A-S2+' },
+  { id: 'tokscale', label: 'Tokscale usage', required: false, plannedIn: 'BR-000A-S2+' },
+  { id: 'modelRouter', label: 'Model router', required: false, plannedIn: 'BR-000A-S2+' },
+];
+
+/** Health entries for every adapter that has no implementation in this slice. */
+export function pendingAdapterHealth(toggles: AdapterToggles): AdapterHealth[] {
+  return ADAPTER_REGISTRY.filter((descriptor) => descriptor.id !== 'system').map((descriptor) => {
+    const enabled = toggles[descriptor.id];
+    return {
+      id: descriptor.id,
+      label: descriptor.label,
+      status: enabled ? 'unconfigured' : 'disabled',
+      freshness: 'disabled',
+      required: descriptor.required,
+      lastSuccessAt: null,
+      lastErrorAt: null,
+      lastError: null,
+      detail: enabled
+        ? `Enabled in configuration but not implemented yet (${descriptor.plannedIn ?? 'later slice'})`
+        : 'Disabled in configuration',
+    };
+  });
+}

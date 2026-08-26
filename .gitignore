@@ -11,6 +11,10 @@ coverage/
 !.env.example
 *.local
 
+# Machine-specific runtime configuration (created by install-local from
+# config/example.json, which stays tracked as the documented template)
+config/local.json
+
 # Braniac runtime state
 .braniac/
 data/
@@ -28,6 +32,10 @@ logs/
 Thumbs.db
 .idea/
 .vscode/
+
+# Test artifacts
+test-results/
+playwright-report/
 
 # Temporary files
 tmp/
