@@ -1,12 +1,22 @@
 # Braniac Current Work Pointer
 
-**State:** SLICE_COMPLETE — AUTHORIZED_FOR_NEXT_SLICE
+**State:** AUTHORIZED_FOR_NEXT_SLICE
 **Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`
-**Active slice:** `BR-000A — Private Functional Alpha` (in progress, sliced)
+**Active slice:** `BR-000A — Private Functional Alpha` (IN PROGRESS — sliced; S1 and S1R closed, later slices outstanding)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Implementation HEAD:** `839df6e` — `fix(br-000a-s1): composite metric bars and make attention hysteresis two-sided`
-**Slice commits:** `223ea89` (implementation), `8319ef5` (pointer), `839df6e` (post-review fixes)
+**Current HEAD:** `a5866e5` — `fix(br-000a-s1r): finish attention contract migration and cover bar rendering`
+**Working tree:** CLEAN
+**Verification:** GREEN
+**Next slice:** `BR-000A-S2 — Astral + Multi-Repository Real State`
+
+| Slice | Status |
+| --- | --- |
+| `BR-000A-S1` — Runnable Local Runtime + Machine Telemetry | COMPLETE |
+| `BR-000A-S1R` — Baseline stabilization and closure | COMPLETE |
+| `BR-000A-S2` — Astral + Multi-Repository Real State | NOT STARTED |
+
+**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure)
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
@@ -54,6 +64,38 @@ Defects found during verification, all fixed and covered by regression tests:
 - `EventSource` cannot detect a silently dropped socket, which would have let the console present stale values as live (fixed with a client watchdog);
 - utilization bars animated `width`, relaying out on every sample (now a composited `transform`).
 
+## Completed: BR-000A-S1R — Baseline stabilization and closure
+
+A bounded pass to confirm the S1 baseline is trustworthy before S2 begins, and to finish the loose ends left by the S1 post-review fixes. No feature work.
+
+Reconciled:
+
+- the attention hysteresis contract is now a single interface. `evaluateAttention` takes `activeSeverities`, and the tracker exposes only that map; the transitional `activeIds` accessor, read by nothing but one test, was removed.
+- the metric bar clamp moved out of JSX into `barScale` in `src/client/lib/metrics.ts`. The inline version rejected every non-finite input, which also collapsed `+Infinity` to an empty bar; only `NaN` needs guarding, because `Math.min`/`Math.max` propagate it while infinities clamp correctly.
+
+Verification re-run in full against the current tree:
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` (server, client, test projects) | pass |
+| `npm run lint` | pass |
+| `npm test` | pass — 145 tests, 9 files |
+| `npm run build` | pass |
+| `npx playwright test` | pass — 17 tests, 1 skipped |
+| `npm run doctor` | pass — 0 failures, 0 warnings |
+| `npm run status` / stop / start / restart | pass — single owned runtime, ownership verified via `/api/health` |
+| Runtime health after rebuild | pass — `healthy`, contract `1.0.0`, system adapter healthy |
+| Real telemetry after rebuild | pass — CPU 21.4%, RAM 88.8%, commit 45.8%, GPU 32%, 584 processes |
+| Single listener on the configured port | pass — a second bind is refused with `EADDRINUSE` |
+| SSE | pass — 10 frames over 14 s, sample counter 11 → 19 |
+| SSE cleanup | pass — attached client count returns to baseline after disconnect |
+| Attention stability under real load | pass — held one state (`memory.physical.pressure:warning`) for the whole window at 88.8% RAM, appending zero activity events; this is the band that previously flapped |
+| Bounded retention | pass — history tracks the ring bound, activity bounded |
+| Runtime memory | pass — RSS 77.4 MB, heap 8.9 MB, consistent with the S1 soak |
+| `git diff --check` and complete diff review | pass |
+
+Regression coverage added: `barScale` clamping, fractional precision, `NaN` and infinity handling, metric/adapter tone derivation, and attention merge ordering (`tests/unit/metric-view.test.ts`); plus a browser assertion that every bar's rendered fill matches its `aria-valuenow` within a pixel, never exceeds its track, is anchored left, and animates `transform` rather than `width`.
+
 ## Known limitations carried forward
 
 - Astral, Cognee, Tokscale, and the model router are reported as `disabled`; their adapter boundaries exist but have no implementation.
@@ -61,9 +103,27 @@ Defects found during verification, all fixed and covered by regression tests:
 - Piping the stdout of `scripts/start.ps1` does not observe end-of-output until Braniac stops, because Windows hands inheritable handles down to the detached runtime. Interactive use and `npm start` are unaffected; this is documented in `scripts/lib/invoke-braniac.ps1` and `scripts/braniac.mjs`.
 - GPU telemetry depends on `nvidia-smi`; it degrades to unavailable rather than being approximated.
 
-## Next slice
+## Next slice — CLEARED TO START
 
 `BR-000A-S2 — Astral + Multi-Repository Real State`
+
+S2 readiness gate, confirmed in the S1R run:
+
+| Condition | State |
+| --- | --- |
+| working tree clean | yes |
+| typecheck green | yes |
+| lint green | yes |
+| tests green | yes |
+| build green | yes |
+| browser smoke green | yes |
+| runtime healthy | yes |
+| SSE healthy | yes |
+| doctor healthy | yes |
+| no active S1 regression | yes |
+| pointer names S2 | yes |
+
+`BR-000A` as a whole remains IN PROGRESS: the accepted private-alpha specification still requires Projects, the Activity view, and the Astral/optional adapters.
 
 Integrate the currently available Astral Bridge surface in a read/reference capacity and add real repository/project state (identity, branch, HEAD, dirty state, current pointer where supported), reusing the adapter, freshness, attention, and activity layers established here. Do not weaken Astral authorization, and keep cross-repository access read-only.
 
