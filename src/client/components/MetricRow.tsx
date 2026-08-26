@@ -1,6 +1,6 @@
 import type { AttentionItem, SystemMetric } from '../../shared/types/core.js';
 import { UNAVAILABLE, formatMetricValue, formatPercent } from '../lib/format.js';
-import { metricTone, type Tone } from '../lib/metrics.js';
+import { barScale, metricTone, type Tone } from '../lib/metrics.js';
 import { FreshnessTag } from './primitives.js';
 
 /**
@@ -39,10 +39,7 @@ export function MetricRow({
           aria-valuemax={100}
           aria-valuetext={formatPercent(percent)}
         >
-          <div
-            className={barClass(tone)}
-            style={{ transform: `scaleX(${Math.min(100, Math.max(0, percent)) / 100})` }}
-          />
+          <div className={barClass(tone)} style={{ transform: `scaleX(${barScale(percent)})` }} />
         </div>
       )}
 

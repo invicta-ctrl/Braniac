@@ -276,11 +276,12 @@ export class AttentionTracker {
     return { items, opened, closed };
   }
 
-  get activeIds(): string[] {
-    return [...this.active.keys()];
-  }
-
-  /** Severity each currently raised item was last reported at. */
+  /**
+   * Severity each currently raised item was last reported at.
+   *
+   * This is the only view of tracker state callers need: `evaluateAttention`
+   * takes it directly, and the ids are its keys.
+   */
   get activeSeverities(): ReadonlyMap<string, AttentionSeverity> {
     return new Map([...this.active].map(([id, entry]) => [id, entry.severity]));
   }

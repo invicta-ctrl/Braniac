@@ -52,6 +52,55 @@ test('telemetry updates without a page reload', async ({ page }) => {
   expect(navigations).toBe(1);
 });
 
+test('metric bars render the value they report', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Load' })).toBeVisible();
+
+  const bars = await page.$$eval('.bar', (tracks) =>
+    tracks.map((track) => {
+      const fill = track.querySelector('.bar__fill') as HTMLElement;
+      const style = getComputedStyle(fill);
+      return {
+        label: track.getAttribute('aria-label'),
+        ariaNow: Number(track.getAttribute('aria-valuenow')),
+        ariaMin: track.getAttribute('aria-valuemin'),
+        ariaMax: track.getAttribute('aria-valuemax'),
+        trackWidth: track.getBoundingClientRect().width,
+        fillWidth: fill.getBoundingClientRect().width,
+        transformOrigin: style.transformOrigin,
+        // Layout-affecting properties must stay off the transition list.
+        transitionProperty: style.transitionProperty,
+      };
+    }),
+  );
+
+  expect(bars.length).toBeGreaterThan(0);
+
+  for (const bar of bars) {
+    expect(bar.ariaMin, bar.label ?? '').toBe('0');
+    expect(bar.ariaMax, bar.label ?? '').toBe('100');
+    expect(bar.ariaNow).toBeGreaterThanOrEqual(0);
+    expect(bar.ariaNow).toBeLessThanOrEqual(100);
+
+    // The drawn fill must match the announced value, not merely be non-empty.
+    const renderedPercent = (bar.fillWidth / bar.trackWidth) * 100;
+    expect(renderedPercent, `${bar.label} rendered vs aria-valuenow`).toBeGreaterThan(
+      bar.ariaNow - 2,
+    );
+    expect(renderedPercent, `${bar.label} rendered vs aria-valuenow`).toBeLessThan(
+      bar.ariaNow + 2,
+    );
+
+    // Never wider than its track, and anchored to the left edge.
+    expect(bar.fillWidth).toBeLessThanOrEqual(bar.trackWidth + 1);
+    expect(bar.transformOrigin.startsWith('0px')).toBe(true);
+
+    // Regression: animating width relaid out the row on every sample.
+    expect(bar.transitionProperty).not.toContain('width');
+    expect(bar.transitionProperty).toContain('transform');
+  }
+});
+
 test('Machine view shows real processes and host detail', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Machine' }).click();

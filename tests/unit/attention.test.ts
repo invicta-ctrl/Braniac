@@ -307,7 +307,7 @@ describe('AttentionTracker', () => {
     expect(cleared.closed).toEqual([
       { id: 'memory.physical.pressure', title: 'Physical memory pressure' },
     ]);
-    expect(tracker.activeIds).toEqual([]);
+    expect([...tracker.activeSeverities.keys()]).toEqual([]);
   });
 
   it('announces an escalation from warning to critical as a new episode', () => {

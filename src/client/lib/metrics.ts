@@ -48,6 +48,22 @@ export function runtimeTone(state: BraniacState | null): Tone {
   return state.attention.some((item) => item.severity === 'critical') ? 'crit' : 'ok';
 }
 
+/**
+ * Horizontal scale for a utilization bar fill, as a 0-1 multiplier.
+ *
+ * The fill spans the whole track and is squashed with `transform: scaleX()`
+ * rather than resized, so a bar that redraws on every telemetry sample never
+ * triggers layout. Values are clamped to the track: a source reporting slightly
+ * over 100% (or a negative delta) must render as a full or empty bar, never as
+ * a fill that overflows its container.
+ */
+export function barScale(percent: number): number {
+  // Only NaN needs a guard: `Math.min`/`Math.max` propagate it, which would
+  // produce `scaleX(NaN)` and drop the fill entirely. Infinities clamp.
+  if (Number.isNaN(percent)) return 0;
+  return Math.min(100, Math.max(0, percent)) / 100;
+}
+
 export const STREAM_ATTENTION_ID = 'stream.disconnected';
 
 /**
