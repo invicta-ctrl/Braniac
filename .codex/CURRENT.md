@@ -5,7 +5,8 @@
 **Active slice:** `BR-000A — Private Functional Alpha` (in progress, sliced)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Implementation HEAD:** `223ea89` — `feat(br-000a-s1): runnable local runtime with real machine telemetry`
+**Implementation HEAD:** `839df6e` — `fix(br-000a-s1): composite metric bars and make attention hysteresis two-sided`
+**Slice commits:** `223ea89` (implementation), `8319ef5` (pointer), `839df6e` (post-review fixes)
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
@@ -31,7 +32,7 @@ All of the following were executed and passed on this machine:
 | Fresh dependency install (`node_modules` and lockfile removed, `npm install`) | pass — 215 packages, 0 vulnerabilities |
 | `npm run typecheck` (server, client, test projects) | pass |
 | `npm run lint` | pass |
-| `npm test` (unit + integration) | pass — 131 tests, 8 files |
+| `npm test` (unit + integration) | pass — 134 tests, 8 files |
 | `npm run build` | pass — server `tsc`, client Vite bundle |
 | `npx playwright test` (desktop 1440×900 + Pixel 5) | pass — 15 tests, 1 skipped (desktop-only project skip) |
 | Local startup / health endpoint | pass — `status healthy`, contract `1.0.0` |
@@ -45,7 +46,13 @@ All of the following were executed and passed on this machine:
 | Secret / machine-specific data scan of tracked files | pass — no credentials, tokens, or owner paths |
 | `git diff --check` and complete diff review | pass |
 
-Two defects found during verification were fixed and covered by regression tests: attention items flapping when a value sits on a threshold, and an ownership-record write ordering race that briefly left a live runtime unattributable.
+Defects found during verification, all fixed and covered by regression tests:
+
+- attention items flapped on and off when a value sat on a threshold (fixed with a configurable release band);
+- the same items flapped between `warning` and `critical` under real load near the critical threshold (fixed by relaxing only the boundaries an item can fall back across);
+- an ownership-record write ordering race briefly left a live runtime unattributable to `status`/`stop`;
+- `EventSource` cannot detect a silently dropped socket, which would have let the console present stale values as live (fixed with a client watchdog);
+- utilization bars animated `width`, relaying out on every sample (now a composited `transform`).
 
 ## Known limitations carried forward
 
