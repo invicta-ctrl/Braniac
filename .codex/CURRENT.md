@@ -1,16 +1,16 @@
 # Braniac Current Work Pointer
 
-**State:** BR-002 ACCEPTED — BR-002-S1 is the active planning scope
+**State:** BR-002 ACCEPTED — BR-002-S1 COMPLETE; implementation VERIFIED
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
 **Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
 **Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
 **Active specification:** `docs/specs/BR-002_STATE_AGGREGATOR_EVENT_CONTRACT.md` (ACCEPTED)
-**Active slice:** `BR-002-S1` — Versioned State Envelope + Adapter Health Contract
+**Active slice:** none — `BR-002-S1` is closed; later slices require new owner authorization
 **Working branch:** `feature/br-002-state-event-contract`
 **Repository baseline:** `ad65313316a08339706b11e438a3885f2172019c` — documentation-only BR-000B deferral descendant
 **Product baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
-**Working tree:** documentation-only BR-002 specification adoption
-**Verification:** PASS — specification and pointer agree; documentation-only diff; diff check clean
+**Working tree:** BR-002-S1 implementation and durable closure
+**Verification:** PASS — full S1 static, unit/integration, build, browser, lifecycle, contract, and degraded-path gates
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
@@ -20,9 +20,61 @@
 | `BR-000A-S2` — Astral + Multi-Repository Real State | COMPLETE |
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
 | `BR-000B` — Cognee Power Modes | ACCEPTED — DEFERRED; NOT BLOCKING |
-| `BR-002-S1` — Versioned State Envelope + Adapter Health Contract | ACCEPTED — ACTIVE; IMPLEMENTATION NOT STARTED |
+| `BR-002-S1` — Versioned State Envelope + Adapter Health Contract | COMPLETE — VERIFIED |
 
-**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
+**Slice commits:** `3291e96` (BR-002-S1 implementation), `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
+
+## Completed: BR-002-S1 — Versioned State Envelope + Adapter Health Contract
+
+**Implementation commit:** `3291e96`
+**Status:** COMPLETE
+**Contract version:** `1.0.0` (unchanged; no breaking semantics introduced)
+**Current step:** BR-002-S1 closed
+**Next action:** await owner authorization or activation of a later BR-002 slice
+
+Delivered:
+
+- a deterministic shared compatibility boundary for normalized state and health;
+- explicit accepted-version, additive-field, malformed-state, and unsupported-version behavior;
+- one status/freshness compatibility matrix and one outcome derivation helper used by system and Astral;
+- the four stable outcomes (`healthy`, `degraded`, `offline`, `disabled`) with `unconfigured` retained only as the `1.0.0` pre-attempt/not-implemented transition paired with `unknown` freshness;
+- consistent top-level, runtime, health, REST, and SSE contract-version semantics;
+- frontend rejection of malformed or unsupported state frames with a visible error while last-known-good state remains intact;
+- an exact producer/consumer migration map and S2 compatibility boundary in `docs/architecture/BOUNDARIES.md`;
+- no unified event-envelope or later-slice implementation.
+
+Verification against the final implementation source:
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test -- --reporter=dot` | pass — 261 tests, 16 files |
+| `npm run build` | pass — server and client production builds |
+| `npx playwright test --reporter=line` | pass — 62 passed, 2 expected desktop/mobile project skips |
+| Focused contract/adapter/API/SSE run | pass — 61 tests |
+| Contract compatibility | pass — accepted version, additive unknown fields, unsupported version, malformed state, state/runtime agreement, health agreement |
+| Adapter transitions | pass — required/optional healthy, degraded, offline, disabled, pre-attempt, first-attempt failure, and recovery |
+| Freshness | pass — live, cached, stale, unknown, offline, disabled and contradiction rejection |
+| REST and SSE | pass — decoded normalized envelopes and advancing SSE state frames |
+| Degraded/offline | pass — optional outage remains capability-local; system telemetry and runtime remain healthy |
+| Multi-repository isolation | pass — unchanged two-repository integration regression; no project aggregation code changed |
+| Provider isolation | pass — no frontend provider-native imports or payload types found |
+| Secret safety | pass — endpoint safety tests plus staged high-confidence credential scan with no matches |
+| Bounded resources | pass — retained history, activity, SSE client/timer, reconnect, and recovery regressions |
+| `git diff --cached --check` and complete staged diff review | pass |
+| `npm run doctor` | pass — 0 failures; expected warnings for unavailable Astral credential/runtime |
+| stop/start/status and live `/api/health` | pass — restarted proven-owned runtime; healthy on loopback, contract `1.0.0`, system healthy, Astral offline and isolated |
+
+Current-machine limitation: Astral's configured credential file is absent, so
+the real two-repository live state could not be re-observed during this closure.
+This is an optional-adapter degraded condition, not an S1 blocker. The unchanged
+project path passed its two-repository isolation, outage, recovery, and browser
+regressions; prior BR-001 live evidence remains the authoritative real-provider
+baseline. No Astral configuration, credential, repository, or provider state was
+changed.
+
+`BR-002-S2` is not active and was not started.
 
 ## Deferred: BR-000B — Cognee Power Modes
 
