@@ -723,6 +723,10 @@ body {
   align-self: center;
 }
 
+.project__detached {
+  color: var(--warn);
+}
+
 .project__meta {
   display: flex;
   align-items: center;

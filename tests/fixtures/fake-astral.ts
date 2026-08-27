@@ -27,6 +27,14 @@ export interface FakeWorkspace {
   deletions?: number;
   /** Make this workspace's reads fail, leaving the others healthy. */
   failOpen?: boolean;
+  /**
+   * The workspace is not a Git repository, so Astral reports no porcelain at
+   * all rather than an empty one — the two are different and must not be
+   * conflated into "clean".
+   */
+  noGit?: boolean;
+  /** No recovery checkpoint exists, so no current specification or slice. */
+  noPointer?: boolean;
 }
 
 export interface FakeAstralOptions {
@@ -189,16 +197,29 @@ export class FakeAstral {
         if (workspace.failOpen === true) {
           return { error: 'AstralBridgeError: workspace could not be opened' };
         }
-        return {
-          workspace_id: workspace.workspaceId,
-          selected_workspace_id: workspace.workspaceId,
-          root: workspace.root,
-          git_status: workspace.gitStatus,
-        };
+        return workspace.noGit === true
+          ? {
+              workspace_id: workspace.workspaceId,
+              selected_workspace_id: workspace.workspaceId,
+              root: workspace.root,
+            }
+          : {
+              workspace_id: workspace.workspaceId,
+              selected_workspace_id: workspace.workspaceId,
+              root: workspace.root,
+              git_status: workspace.gitStatus,
+            };
       }
       case 'astral_resume': {
         const workspace = byId(args.workspace_id);
         if (workspace === undefined) return { error: 'AstralBridgeError: unknown workspace' };
+        if (workspace.noPointer === true) {
+          return {
+            recovery_state: 'MISSING',
+            branch: workspace.branch ?? null,
+            head: workspace.head ?? null,
+          };
+        }
         return {
           recovery_state: workspace.recoveryState ?? 'MISSING',
           branch: workspace.branch ?? null,
@@ -214,6 +235,9 @@ export class FakeAstral {
       case 'show_changes': {
         const workspace = byId(args.workspace_id);
         if (workspace === undefined) return { error: 'AstralBridgeError: unknown workspace' };
+        if (workspace.noGit === true) {
+          return { error: 'AstralBridgeError: not a git repository' };
+        }
         const files = workspace.changedFiles ?? [];
         return {
           changed: files.length > 0,
@@ -270,6 +294,48 @@ export function twoRepositoryFixture(): FakeWorkspace[] {
       changedFiles: [' M src/a.ts', '?? notes.md'],
       additions: 12,
       deletions: 3,
+    },
+  ];
+}
+
+/**
+ * The repository shapes BR-000A never encountered, each isolated in its own
+ * workspace so one bad shape cannot explain another's behaviour.
+ */
+export function repositoryShapeFixture(): FakeWorkspace[] {
+  return [
+    {
+      // Not a Git repository at all.
+      root: 'D:\\shapes\\nogit',
+      workspaceId: 'ws_nogit',
+      gitStatus: '',
+      noGit: true,
+    },
+    {
+      // Valid Git, but no recovery checkpoint, so no current work is known.
+      root: 'D:\\shapes\\nopointer',
+      workspaceId: 'ws_nopointer',
+      gitStatus: '## main...origin/main',
+      branch: 'main',
+      head: '3'.repeat(40),
+      noPointer: true,
+    },
+    {
+      // Detached HEAD: a real commit, no branch.
+      root: 'D:\\shapes\\detached',
+      workspaceId: 'ws_detached',
+      gitStatus: '## HEAD (no branch)',
+      head: '4'.repeat(40),
+      recoveryState: 'MISSING',
+    },
+    {
+      // A branch with no upstream configured.
+      root: 'D:\\shapes\\noupstream',
+      workspaceId: 'ws_noupstream',
+      gitStatus: '## solo-branch',
+      branch: 'solo-branch',
+      head: '5'.repeat(40),
+      recoveryState: 'MISSING',
     },
   ];
 }

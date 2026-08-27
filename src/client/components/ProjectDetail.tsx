@@ -34,7 +34,7 @@ export function ProjectDetail({
 
         <Section title="Repository">
           <Field label="Workspace" value={repository.rootDisplay} />
-          <Field label="Branch" value={git.branch} />
+          <Field label="Branch" value={git.detached ? 'detached HEAD' : git.branch} />
           <Field label="HEAD" value={git.head} mono />
           <Field label="Upstream" value={git.upstream} />
           <Field

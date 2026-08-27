@@ -182,11 +182,21 @@ export function buildGitState(input: GitStateInput): GitState {
     : null;
   const changedFiles = parsed?.changedFiles ?? changedFromSummary;
 
-  const dirtyFlag = typeof input.changes?.changed === 'boolean' ? input.changes.changed : null;
-  const dirty = parsed !== null ? parsed.changedFiles > 0 : dirtyFlag;
+  /*
+   * Cleanliness needs positive evidence.
+   *
+   * With porcelain, the change count settles it. Without porcelain there may be
+   * no repository at all, and a change summary reporting `changed: false` for a
+   * directory that is not a repository would otherwise be read as "clean" —
+   * asserting something about a repository that does not exist. Only a positive
+   * `changed: true` is trustworthy in that case; anything else is unknown.
+   */
+  const dirty =
+    parsed !== null ? parsed.changedFiles > 0 : input.changes?.changed === true ? true : null;
 
   return {
     branch: parsed?.branch ?? str(input.resume?.branch),
+    detached: parsed?.detached ?? false,
     head: str(input.resume?.head),
     upstream: parsed?.upstream ?? null,
     ahead: parsed?.ahead ?? null,

@@ -230,6 +230,7 @@ describe('buildProjectCurrent', () => {
 describe('deriveProjectStatus', () => {
   const git = (patch: Partial<GitState> = {}): GitState => ({
     branch: 'main',
+    detached: false,
     head: 'abc',
     upstream: null,
     ahead: null,

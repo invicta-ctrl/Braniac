@@ -45,7 +45,8 @@ export function ProjectRow({
       </span>
 
       <span className="project__branch" title={git.branch ?? undefined}>
-        {git.branch ?? UNAVAILABLE}
+        {/* Detached is a definite state, not a missing branch name. */}
+        {git.detached ? <span className="project__detached">detached HEAD</span> : (git.branch ?? UNAVAILABLE)}
       </span>
 
       <span className="project__meta">

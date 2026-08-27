@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-import { FakeAstral, twoRepositoryFixture } from '../fixtures/fake-astral.js';
+import { FakeAstral, repositoryShapeFixture, twoRepositoryFixture } from '../fixtures/fake-astral.js';
 
 /**
  * The accepted degraded-path matrix, exercised in a real browser.
@@ -460,7 +460,76 @@ test.describe('project registry and selector', () => {
     await expect(page.locator('.tag--live')).toHaveCount(0);
 
     await expectMachineStillWorks(page);
+
+    // The two layers must be distinguishable in the attention list: one adapter
+    // item, and one repository item per registered project.
+    await page.getByRole('button', { name: 'Overview' }).click();
+    const attention = page.getByRole('region', { name: 'Attention' });
+    await expect(attention.getByText('Astral Bridge adapter offline')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(attention.getByText('Alpha repository unreachable')).toBeVisible();
+    await expect(attention.getByText('Ghost repository unreachable')).toBeVisible();
+    // The two layers must never collapse into the same sentence.
+    await expect(attention.getByText('Alpha adapter offline')).toHaveCount(0);
+    await expect(attention.getByText('Astral Bridge repository unreachable')).toHaveCount(0);
+
     astral.down = false;
+  });
+});
+
+test.describe('repository shapes in the browser', () => {
+  let astral: FakeAstral;
+  let braniac: Braniac;
+  const PORT = 7436;
+
+  test.beforeAll(async () => {
+    astral = new FakeAstral({ workspaces: repositoryShapeFixture() });
+    const endpoint = await astral.listen();
+    braniac = new Braniac({ port: PORT, astralEndpoint: endpoint, refreshIntervalMs: 1000 });
+    await braniac.start();
+    await waitForAdapterStatus(braniac, 'healthy');
+  });
+
+  test.afterAll(async () => {
+    await braniac.stop();
+    await astral.close();
+  });
+
+  test('renders each shape truthfully rather than filling gaps', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(4, { timeout: 25_000 });
+
+    // Detached HEAD is named, not shown as a missing branch.
+    const detached = page.locator('.project').filter({ hasText: 'detached' });
+    await expect(detached.locator('.project__detached')).toHaveText('detached HEAD');
+
+    // No Git: no branch, and crucially not "clean".
+    const nogit = page.locator('.project').filter({ hasText: 'nogit' });
+    await expect(nogit.locator('.project__branch')).toHaveText('—');
+    await expect(nogit).not.toContainText('clean');
+
+    // No upstream: the row shows no divergence arrows at all.
+    const noupstream = page.locator('.project').filter({ hasText: 'noupstream' });
+    await expect(noupstream).toContainText('solo-branch');
+    await expect(noupstream.locator('.project__delta')).toHaveCount(0);
+  });
+
+  test('a shape with no pointer reports no current work', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(4, { timeout: 25_000 });
+
+    await page.locator('.project').filter({ hasText: 'nopointer' }).click();
+    const detail = page.getByRole('complementary', { name: 'nopointer detail' });
+    await expect(detail).toBeVisible();
+
+    const work = detail.getByRole('region', { name: 'Current work' });
+    await expect(work.getByText('Specification')).toBeVisible();
+    // Every current-work field is an explicit dash, not a guess.
+    await expect(work.locator('.detail__value--empty')).toHaveCount(4);
+    await expect(detail.getByText('main', { exact: true })).toBeVisible();
   });
 });
 
@@ -504,7 +573,14 @@ test.describe('project source absent entirely', () => {
     await page.goto(braniac.baseUrl);
 
     const attention = page.getByRole('region', { name: 'Attention' });
-    await expect(attention.getByText('Astral Bridge offline')).toBeVisible({ timeout: 20_000 });
+    /*
+     * "adapter" is required in the wording. The adapter and a repository can
+     * share a name, and without the distinction an unreachable repository reads
+     * as though the Braniac runtime itself had disconnected.
+     */
+    await expect(attention.getByText('Astral Bridge adapter offline')).toBeVisible({
+      timeout: 20_000,
+    });
     // Braniac itself must not present as broken because an optional source is.
     await expect(attention.locator('.attention__item--critical')).toHaveCount(0);
     await expect(

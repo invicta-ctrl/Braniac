@@ -19,6 +19,7 @@ function discovered(root: string, patch: Partial<ProjectState> = {}): ProjectSta
     },
     git: {
       branch: 'main',
+      detached: false,
       head: 'abc1234',
       upstream: null,
       ahead: null,

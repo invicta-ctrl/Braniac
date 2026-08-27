@@ -232,6 +232,14 @@ export interface RepositoryRef {
 /** Normalized Git state. Every field is independently nullable. */
 export interface GitState {
   branch: string | null;
+  /**
+   * True when HEAD points at a commit rather than a branch.
+   *
+   * Distinct from `branch === null`, which only means the branch is unknown.
+   * A detached HEAD is a definite, reportable state, and inventing a branch
+   * name for it would be fabricating structure.
+   */
+  detached: boolean;
   /** Full commit SHA; the UI abbreviates. */
   head: string | null;
   upstream: string | null;

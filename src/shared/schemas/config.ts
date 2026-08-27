@@ -61,6 +61,18 @@ export interface AstralConfig {
   endpoint: string;
   /** Environment variable holding the bearer token, when auth is enabled. */
   tokenEnvVar: string;
+  /**
+   * Path to a protected file holding the bearer token, read by the launcher.
+   *
+   * Only the *path* lives in configuration. The launcher reads the file at
+   * start and injects the value into the runtime's own environment for that
+   * process alone, so the credential never reaches configuration, Git, the
+   * API, the UI, logs, or a persistent environment variable.
+   *
+   * Null means no file is configured; the runtime then relies on the
+   * environment variable already being set, or runs unauthenticated.
+   */
+  tokenFile: string | null;
   /** How often the full repository sweep runs. */
   refreshIntervalMs: number;
   /** Hard bound on any single Astral request. */
@@ -129,6 +141,7 @@ export const DEFAULT_CONFIG: BraniacConfig = {
   astral: {
     endpoint: 'http://127.0.0.1:8787',
     tokenEnvVar: 'ASTRAL_BRIDGE_HTTP_TOKEN',
+    tokenFile: null,
     refreshIntervalMs: 15000,
     requestTimeoutMs: 10000,
     staleAfterMs: 60000,
@@ -549,12 +562,23 @@ function readAstralConfig(
   }
   // A literal credential in config is a mistake worth failing on, not ignoring.
   if (typeof source?.token === 'string') {
-    errors.push('astral.token is not supported; set the token via the environment instead');
+    errors.push(
+      'astral.token is not supported; use astral.tokenFile to point at a protected file',
+    );
+  }
+
+  const tokenFileRaw = source?.tokenFile;
+  let tokenFile: string | null = null;
+  if (typeof tokenFileRaw === 'string' && tokenFileRaw.trim() !== '') {
+    tokenFile = tokenFileRaw.trim();
+  } else if (tokenFileRaw !== undefined && tokenFileRaw !== null) {
+    errors.push('astral.tokenFile must be a non-empty string or null');
   }
 
   const astral: AstralConfig = {
     endpoint,
     tokenEnvVar,
+    tokenFile,
     refreshIntervalMs: clamp(
       readNumber(source, 'refreshIntervalMs', d.refreshIntervalMs, 'astral', errors),
       2000,

@@ -25,6 +25,8 @@ import os from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
+import { inspectTokenFile, tokenEnvironment } from './lib/astral-token.mjs';
+
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MIN_NODE_MAJOR = 20;
 const MIN_NODE_MINOR = 11;
@@ -148,7 +150,7 @@ async function commandStart() {
   rotateLogIfLarge();
   fs.appendFileSync(LOG_FILE, `\n--- braniac start ${new Date().toISOString()} ---\n`, 'utf8');
 
-  spawnDetachedRuntime();
+  spawnDetachedRuntime(config);
 
   const url = `http://${config.host}:${config.port}`;
   const health = await waitForHealth(url, 20000);
@@ -275,6 +277,19 @@ async function commandDoctor() {
   const configReport = describeConfig();
   add(configReport.level, 'Configuration', configReport.detail);
 
+  // Credential binding: status and reason only, never the value.
+  const cfgForToken = readEffectiveConfig();
+  const tokenInfo = inspectTokenFile(REPO_ROOT, cfgForToken.astral?.tokenFile ?? null);
+  const tokenLevel =
+    tokenInfo.status === 'ok'
+      ? 'ok'
+      : tokenInfo.status === 'not-configured'
+        ? 'info'
+        : tokenInfo.status === 'unsafe-location'
+          ? 'fail'
+          : 'warn';
+  add(tokenLevel, 'Astral credential', tokenInfo.detail);
+
   const config = readEffectiveConfig();
   const runtime = await inspectRuntime(config);
   const portFree = await isPortFree(config.host, config.port);
@@ -395,6 +410,7 @@ function npmCommand() {
 function readEffectiveConfig() {
   let host = '127.0.0.1';
   let port = 7410;
+  let astral = {};
   const file = process.env.BRANIAC_CONFIG
     ? path.resolve(REPO_ROOT, process.env.BRANIAC_CONFIG)
     : LOCAL_CONFIG;
@@ -402,6 +418,7 @@ function readEffectiveConfig() {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (typeof parsed.host === 'string' && parsed.host.trim() !== '') host = parsed.host.trim();
     if (Number.isInteger(parsed.port)) port = parsed.port;
+    if (parsed.astral && typeof parsed.astral === 'object') astral = parsed.astral;
   } catch {
     // Missing or invalid local config: the built-in defaults apply, and
     // `doctor` reports the problem separately.
@@ -410,7 +427,7 @@ function readEffectiveConfig() {
   if (process.env.BRANIAC_PORT && Number.isInteger(Number(process.env.BRANIAC_PORT))) {
     port = Number(process.env.BRANIAC_PORT);
   }
-  return { host, port };
+  return { host, port, astral };
 }
 
 function describeConfig() {
@@ -589,13 +606,23 @@ function isPortFree(host, port) {
  * end-of-output until Braniac stops. Running the CLI directly — which is what
  * `npm start` does — is unaffected.
  */
-function spawnDetachedRuntime() {
+function spawnDetachedRuntime(config) {
+  /*
+   * The Astral credential is injected here and nowhere else: read from the
+   * protected file at launch and handed to this one child process. It is never
+   * logged, persisted, or exported to the user environment, so it cannot leak
+   * into other processes or survive the runtime it belongs to.
+   */
   const child = spawn(process.execPath, [SERVER_ENTRY], {
     cwd: REPO_ROOT,
     detached: true,
     stdio: 'ignore',
     windowsHide: true,
-    env: { ...process.env, BRANIAC_LOG_FILE: LOG_FILE },
+    env: {
+      ...process.env,
+      BRANIAC_LOG_FILE: LOG_FILE,
+      ...tokenEnvironment(REPO_ROOT, config),
+    },
   });
   child.unref();
 }

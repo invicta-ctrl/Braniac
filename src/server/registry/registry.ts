@@ -111,6 +111,7 @@ export class ProjectRegistry {
       repository: { ...repository, name: entry.label ?? repository.name },
       git: {
         branch: null,
+        detached: false,
         head: null,
         upstream: null,
         ahead: null,

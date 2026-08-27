@@ -64,7 +64,7 @@ export class ProjectTransitionTracker {
         transitions.push({
           kind: 'project.connected',
           severity: 'info',
-          title: `${next.name} connected`,
+          title: `${next.name} repository connected`,
           detail: describeInitial(next),
           source: project.repository.projectId,
         });
@@ -116,7 +116,7 @@ export class ProjectTransitionTracker {
         transitions.push({
           kind: wentOffline ? 'project.degraded' : 'project.recovered',
           severity: wentOffline ? 'warning' : 'info',
-          title: `${next.name} ${next.status}`,
+          title: `${next.name} repository ${next.status}`,
           detail: project.note,
           source: id,
         });
@@ -129,7 +129,7 @@ export class ProjectTransitionTracker {
       transitions.push({
         kind: 'project.disconnected',
         severity: 'warning',
-        title: `${previous.name} disconnected`,
+        title: `${previous.name} repository no longer listed`,
         detail: 'No longer reported by the project source.',
         source: id,
       });

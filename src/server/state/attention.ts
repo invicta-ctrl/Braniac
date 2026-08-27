@@ -148,7 +148,13 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
       items.push({
         id: `adapter.${adapter.id}.offline`,
         severity: adapter.required ? 'critical' : 'warning',
-        title: `${adapter.label} offline`,
+        /*
+         * "adapter" is load-bearing. An adapter and a repository can share a
+         * name — the Astral Bridge adapter reads a repository also called
+         * Astral Bridge — and without the distinction two different failures
+         * read as the same sentence.
+         */
+        title: `${adapter.label} adapter offline`,
         detail: adapter.lastError ?? 'The adapter is enabled but is not reporting any data.',
         source: adapter.id,
         metricId: null,
@@ -177,7 +183,9 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
       items.push({
         id: `project.${project.repository.projectId}.offline`,
         severity: 'warning',
-        title: `${name} disconnected`,
+        // "repository" prevents this reading as though the Braniac runtime
+        // itself were disconnected, which is what the operator saw.
+        title: `${name} repository unreachable`,
         detail: project.note ?? 'The project source can no longer read this repository.',
         source: project.source.adapterId,
         metricId: null,
@@ -186,7 +194,7 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
       items.push({
         id: `project.${project.repository.projectId}.blocked`,
         severity: 'warning',
-        title: `${name} is blocked`,
+        title: `${name} repository blocked`,
         detail: project.current.step ?? 'The project source reports a blocked state.',
         source: project.source.adapterId,
         metricId: null,
@@ -195,7 +203,7 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
       items.push({
         id: `project.${project.repository.projectId}.stale`,
         severity: 'warning',
-        title: `${name} state is stale`,
+        title: `${name} repository state is stale`,
         detail: 'No fresh read from the project source; values shown are last known.',
         source: project.source.adapterId,
         metricId: null,

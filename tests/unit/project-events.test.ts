@@ -23,6 +23,7 @@ function project(patch: {
     },
     git: {
       branch: patch.branch ?? 'main',
+      detached: false,
       head: patch.head ?? '1111111',
       upstream: null,
       ahead: null,
