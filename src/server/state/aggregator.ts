@@ -256,6 +256,8 @@ export class StateAggregator {
         severity: 'info',
         title: `${item.title} cleared`,
         detail: 'The condition is no longer met.',
+        // Attributed to whatever raised it, so a cleared row reads like its pair.
+        source: item.source,
         at: now,
       });
     }

@@ -127,8 +127,7 @@ export function evaluateAttention(input: AttentionInput): RaisedItem[] {
 
   // CPU is evaluated over a window: a single busy sample is normal, a sustained
   // run of them is worth surfacing.
-  const cpuRelax = active.has('cpu.usage.sustained') ? thresholds.hysteresisPercent : 0;
-  if (isCpuSustained(input.history, thresholds, cpuRelax)) {
+  if (isCpuSustained(input.history, thresholds, active.has('cpu.usage.sustained'))) {
     const latest = input.history[input.history.length - 1]?.cpuPercent ?? null;
     items.push({
       id: 'cpu.usage.sustained',
@@ -248,19 +247,37 @@ function severityFor(
 }
 
 /**
- * True when the last N history samples were all at or above the CPU threshold.
- * `relax` lowers the bar while the item is already raised, so an oscillating
- * load does not toggle the item on every tick.
+ * Whether sustained CPU load should be reported for the current window.
+ *
+ * Raising and releasing are deliberately asymmetric. Raising needs the whole
+ * window at or above the threshold, so a brief spike is ignored. Releasing
+ * needs the whole window back *below* the release threshold — clearing on a
+ * single dip is what made a machine oscillating around the threshold raise and
+ * clear the same item every few seconds, filling the activity log with the same
+ * two lines.
  */
 export function isCpuSustained(
   history: HistorySample[],
   thresholds: ThresholdConfig,
-  relax = 0,
+  currentlyActive = false,
 ): boolean {
   const window = history.slice(-thresholds.cpuSustainedSamples);
-  if (window.length < thresholds.cpuSustainedSamples) return false;
-  const warnAt = thresholds.cpuWarnPercent - relax;
-  return window.every((sample) => sample.cpuPercent !== null && sample.cpuPercent >= warnAt);
+  // Not enough history to judge either way: hold whatever state we are in.
+  if (window.length < thresholds.cpuSustainedSamples) return currentlyActive;
+
+  const values = window.map((sample) => sample.cpuPercent);
+  if (values.some((value) => value === null)) {
+    // An unreadable sample is not evidence of load, but it is not evidence of
+    // recovery either, so it can never raise the item and never clears it.
+    return currentlyActive;
+  }
+
+  if (!currentlyActive) {
+    return values.every((value) => (value as number) >= thresholds.cpuWarnPercent);
+  }
+
+  const releaseAt = thresholds.cpuWarnPercent - thresholds.hysteresisPercent;
+  return !values.every((value) => (value as number) < releaseAt);
 }
 
 /**
@@ -271,12 +288,14 @@ export function isCpuSustained(
 export interface ClosedAttention {
   id: string;
   title: string;
+  /** Carried through so a cleared event is attributed like the raised one. */
+  source: string;
 }
 
 export class AttentionTracker {
   private active = new Map<
     string,
-    { since: number; severity: AttentionSeverity; title: string }
+    { since: number; severity: AttentionSeverity; title: string; source: string }
   >();
 
   /**
@@ -300,7 +319,12 @@ export class AttentionTracker {
       // A severity escalation counts as a new episode so it is announced again.
       const isNew = previous === undefined || previous.severity !== item.severity;
       const since = isNew ? now : previous.since;
-      this.active.set(item.id, { since, severity: item.severity, title: item.title });
+      this.active.set(item.id, {
+        since,
+        severity: item.severity,
+        title: item.title,
+        source: item.source,
+      });
 
       const enriched: AttentionItem = { ...item, since: new Date(since).toISOString() };
       items.push(enriched);
@@ -311,7 +335,7 @@ export class AttentionTracker {
     for (const [id, entry] of [...this.active.entries()]) {
       if (!seen.has(id)) {
         this.active.delete(id);
-        closed.push({ id, title: entry.title });
+        closed.push({ id, title: entry.title, source: entry.source });
       }
     }
 

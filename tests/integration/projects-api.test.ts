@@ -200,6 +200,38 @@ describe('aggregator isolation', () => {
     expect((await getState()).projects).toHaveLength(2);
   });
 
+  it('does not accumulate timers, listeners, or duplicate events across recovery cycles', async () => {
+    await start({ refreshIntervalMs: 400 });
+    await waitForProjects(2);
+
+    const baselineTimers = runtime.aggregator.timerCount;
+    const baselineListeners = runtime.server.listenerCount('request');
+
+    // Three full outage/recovery cycles.
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      astral.down = true;
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      astral.down = false;
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    }
+    await waitForProjects(2);
+
+    expect(runtime.aggregator.timerCount).toBe(baselineTimers);
+    expect(runtime.server.listenerCount('request')).toBe(baselineListeners);
+
+    const state = await getState();
+    // Each cycle is one degrade and one recover per repository at most; the log
+    // must not carry a burst per sweep.
+    const degraded = state.activity.filter((e) => e.kind === 'project.degraded').length;
+    const recovered = state.activity.filter((e) => e.kind === 'project.recovered').length;
+    expect(degraded).toBeLessThanOrEqual(8);
+    expect(recovered).toBeLessThanOrEqual(8);
+    expect(state.activity.length).toBeLessThanOrEqual(DEFAULT_CONFIG.sampling.activityLimit);
+
+    // And the source ends healthy rather than stuck in a degraded state.
+    expect(state.adapters.find((a) => a.id === 'astral')?.status).toBe('healthy');
+  });
+
   it('adds exactly one timer for the project source', async () => {
     await start();
     // fast + deep + astral, and no more however long it runs.

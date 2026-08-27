@@ -185,6 +185,54 @@ describe('isCpuSustained', () => {
     const history = [sample(99), sample(99), sample(null), sample(99), sample(99)];
     expect(isCpuSustained(history, thresholds)).toBe(false);
   });
+
+  it('holds a raised item through a single dip below the threshold', () => {
+    // Regression: a machine oscillating around 90% raised and cleared the same
+    // item every few seconds, filling the activity log with the same two lines.
+    const history = [sample(99), sample(99), sample(88), sample(99), sample(99)];
+    expect(isCpuSustained(history, thresholds, true)).toBe(true);
+  });
+
+  it('releases only when the whole window falls below the release threshold', () => {
+    const stillBusy = [sample(80), sample(80), sample(80), sample(80), sample(95)];
+    expect(isCpuSustained(stillBusy, thresholds, true)).toBe(true);
+
+    const recovered = [sample(80), sample(80), sample(80), sample(80), sample(80)];
+    expect(isCpuSustained(recovered, thresholds, true)).toBe(false);
+  });
+
+  it('does not let an unreadable sample raise or clear the item', () => {
+    const history = [sample(99), sample(99), sample(null), sample(99), sample(99)];
+    expect(isCpuSustained(history, thresholds, true)).toBe(true);
+    expect(isCpuSustained(history, thresholds, false)).toBe(false);
+  });
+
+  it('holds state until the window has enough samples', () => {
+    expect(isCpuSustained([sample(10)], thresholds, true)).toBe(true);
+    expect(isCpuSustained([sample(99)], thresholds, false)).toBe(false);
+  });
+
+  it('does not flap while CPU oscillates around the threshold', () => {
+    const tracker = new AttentionTracker();
+    const readings = [95, 99, 97, 96, 98, 88, 99, 85, 97, 91, 89, 99, 92, 87, 95];
+    const history: HistorySample[] = [];
+    let transitions = 0;
+
+    readings.forEach((cpuPercent, index) => {
+      history.push(sample(cpuPercent));
+      const raised = evaluateAttention({
+        ...base,
+        system: snapshot([]),
+        history,
+        activeSeverities: tracker.activeSeverities,
+      });
+      const result = tracker.reconcile(raised, NOW + index * 2000);
+      transitions += result.opened.length + result.closed.length;
+    });
+
+    expect(transitions).toBe(1);
+    expect([...tracker.activeSeverities.keys()]).toContain('cpu.usage.sustained');
+  });
 });
 
 describe('evaluateAttention — hysteresis', () => {
@@ -304,8 +352,10 @@ describe('AttentionTracker', () => {
     );
 
     expect(cleared.items).toEqual([]);
+    // The source travels with the closure so a cleared row is attributed like
+    // the raised one rather than defaulting to the runtime itself.
     expect(cleared.closed).toEqual([
-      { id: 'memory.physical.pressure', title: 'Physical memory pressure' },
+      { id: 'memory.physical.pressure', title: 'Physical memory pressure', source: 'system' },
     ]);
     expect([...tracker.activeSeverities.keys()]).toEqual([]);
   });

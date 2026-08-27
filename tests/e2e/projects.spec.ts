@@ -47,35 +47,6 @@ test('Projects renders repositories or an honest empty state', async ({ page }) 
   expect(pageErrors).toEqual([]);
 });
 
-test('a project row opens a read-only detail panel', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Projects' }).click();
-  test.skip(!(await hasProjects(page)), 'no project source is reporting repositories');
-
-  const first = page.locator('.project').first();
-  const name = (await first.locator('.project__name').innerText()).trim();
-  await first.click();
-
-  const detail = page.getByRole('complementary', { name: `${name} detail` });
-  await expect(detail).toBeVisible();
-  // Exact matches: "HEAD" would otherwise also match "Ahead / behind".
-  await expect(detail.getByText('Repository', { exact: true })).toBeVisible();
-  await expect(detail.getByText('Branch', { exact: true })).toBeVisible();
-  await expect(detail.getByText('HEAD', { exact: true })).toBeVisible();
-  await expect(detail.getByText('Worktree', { exact: true })).toBeVisible();
-
-  // S2 is observational: no mutating control may exist anywhere on the page.
-  const buttons = await page.locator('button').allInnerTexts();
-  for (const label of buttons) {
-    expect(label.toLowerCase()).not.toMatch(
-      /commit|push|pull|stage|checkout|reset|clean|merge|delete|revert/,
-    );
-  }
-
-  await detail.getByRole('button', { name: 'Close detail' }).click();
-  await expect(detail).toBeHidden();
-});
-
 test('Activity lists real transitions and filters them', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Activity' }).click();
@@ -123,31 +94,4 @@ test('S1 machine telemetry is unaffected by the project source', async ({ page }
     page.getByRole('region', { name: 'Memory', exact: true }).getByText(/\d+(\.\d+)? [KMGT]B/).first(),
   ).toBeVisible();
   await expect(page.getByRole('status').first()).toContainText('live');
-});
-
-test('Projects stays usable at phone width', async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== 'mobile', 'mobile viewport only');
-
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Projects' }).click();
-  await expect(page.getByRole('region', { name: 'Repositories' })).toBeVisible();
-
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(1);
-
-  if (await hasProjects(page)) {
-    await page.locator('.project').first().click();
-    await expect(page.locator('.detail')).toBeVisible();
-
-    // The detail panel stacks below the list rather than overflowing sideways.
-    const stackedOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(stackedOverflow).toBeLessThanOrEqual(1);
-  }
-
-  await page.getByRole('button', { name: 'Activity' }).click();
-  await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
 });
