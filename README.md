@@ -4,7 +4,7 @@ Braniac is a local-first AI Mission Control for observing projects, repositories
 
 ## Status
 
-Private alpha, through `BR-000A-S2 — Astral + Multi-Repository Real State`.
+Private functional alpha complete (`BR-000A`, closed by `BR-000A-S3`).
 
 Braniac runs locally and shows live, real state for both the machine and the development environment:
 
@@ -12,7 +12,7 @@ Braniac runs locally and shows live, real state for both the machine and the dev
 - **Projects** — every repository the local Astral Bridge runtime can read, with branch, HEAD, upstream, divergence, worktree state, and the current accepted specification/slice;
 - **Activity** — a bounded log of real transitions, not sampling ticks.
 
-Every value carries its source and freshness. Cognee, Tokscale, and the model router are not implemented; they report `disabled` rather than a status they cannot verify.
+Every value carries its source and freshness. Optional integrations degrade rather than break the console: with no project source reachable, Braniac stays healthy and every machine view keeps working, while the affected panel reports `offline`, `stale`, or `disabled` and says why. Cognee, Tokscale, and the model router are not implemented; they report `disabled` rather than a status they cannot verify.
 
 The active accepted specification remains `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`; `.codex/CURRENT.md` records the current slice and the next one.
 

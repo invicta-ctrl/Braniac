@@ -1,23 +1,23 @@
 # Braniac Current Work Pointer
 
-**State:** AUTHORIZED_FOR_NEXT_SLICE
+**State:** BR-000A COMPLETE — AWAITING OWNER DIRECTION
 **Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`
-**Active slice:** `BR-000A — Private Functional Alpha` (IN PROGRESS — sliced; S1, S1R, and S2 closed, later slices outstanding)
+**Active slice:** `BR-000A — Private Functional Alpha` (S1, S1R, S2, S3 closed — alpha criteria met; later Braniac phases outstanding)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Current HEAD:** `ec78476` — end of the `BR-000A-S2` commit range `bef501a..ec78476`
+**Current HEAD:** `7586148` — end of the `BR-000A-S3` commit range `af011e1..7586148`
 **Working tree:** CLEAN
 **Verification:** GREEN
-**Next slice:** `BR-000A-S3 — Alpha Completion and Degraded-Path Closure`
+**Next slice:** none authorized — `BR-000A` alpha criteria are met; the next slice requires owner direction
 
 | Slice | Status |
 | --- | --- |
 | `BR-000A-S1` — Runnable Local Runtime + Machine Telemetry | COMPLETE |
 | `BR-000A-S1R` — Baseline stabilization and closure | COMPLETE |
 | `BR-000A-S2` — Astral + Multi-Repository Real State | COMPLETE |
-| `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | NOT STARTED |
+| `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
 
-**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix)
+**Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
@@ -172,6 +172,80 @@ Two defects were found and fixed during verification:
 - **stream-event noise** — a page-reload cycle recorded two activity entries each time, so 20 reconnects filled the bounded log with 40 stream events and would have evicted real ones. Stream attach/idle is now rate-limited to one entry per quiet period; the same soak now records 8 events instead of 45.
 - **a literal NUL byte** in `tests/integration/api.test.ts`, present since S1, which made Git treat the file as binary and excluded it from textual diff review. Removed, and the assertion it sat in rewritten so it cannot silently become a no-op.
 
+
+## Completed: BR-000A-S3 — Alpha Completion and Degraded-Path Closure
+
+A closure and reliability slice. No new product surface: it proved the accepted
+BR-000A criteria that were implemented but never demonstrated, and fixed the
+defects that surfaced while doing so.
+
+### Defects closed
+
+1. **Sustained CPU load flapped.** The live activity log showed the same item
+   raised and cleared four times in five minutes. Hysteresis had been applied to
+   the threshold but not to the *window*, so a single dip below it cleared a
+   windowed rule outright. Raising and releasing are now asymmetric: raising
+   needs the whole window at or above the threshold, releasing needs the whole
+   window back below the release threshold. An unreadable sample can no longer
+   raise or clear the item.
+2. **Cleared attention events lost their source.** `attention.cleared` recorded
+   no source, so Activity attributed every clearance to the runtime while its
+   matching raise was attributed to the adapter. The source now travels with the
+   closure.
+3. **Astral was declared absent before being contacted.** Between startup and
+   the first completed sweep the adapter reported "No Astral runtime at
+   <endpoint>", asserting something it had not tested. It now reports that it is
+   contacting the endpoint until an attempt completes. Found by the fresh-clone
+   verification, which queries health immediately after start.
+4. **Degraded-path browser coverage skipped itself.** The project browser tests
+   skipped whenever no live Astral happened to be running — proving nothing
+   about the case they existed to cover. They now run against a Braniac process
+   driven by a fixture the test controls, so nothing is environment-dependent.
+
+### Degraded-path matrix — verified in a real browser
+
+Each row is a Playwright test in `tests/e2e/degraded-paths.spec.ts`, driving a
+dedicated Braniac process against a controlled project source.
+
+| Condition | Result |
+| --- | --- |
+| healthy | repositories render with real branch, HEAD, upstream, dirty state |
+| unavailable at startup | Braniac boots and stays `healthy`; Projects explains the absence |
+| becomes unavailable after startup | rows remain, labelled `offline`; no `live` tag anywhere; Machine unaffected |
+| malformed response | bounded `degraded` state, distinct from absent; no page error |
+| timeout / slow source | last reading ages out and is labelled `stale`, never `live` |
+| adapter disabled | stable `disabled` state; nothing raised in attention |
+| recovery | returns to `live` with no reload (navigation count stays 1) |
+| any state | no infinite loader on any of the five views |
+
+Also asserted: an offline *optional* adapter is a warning and never critical,
+and the runtime itself continues to report `healthy`.
+
+### Verification (BR-000A-S3)
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test` | pass — 223 tests, 13 files (was 216) |
+| `npm run build` | pass |
+| `npx playwright test` | pass — 48 passed, 2 skipped (both mobile-only tests skipped in the desktop project; no environment-dependent skips remain) |
+| **Fresh clone install** (accepted item 1, previously unproven) | pass — cloned to a temp directory with no `node_modules` and no `config/local.json`; `install-local` → `doctor` (0 failures, 0 warnings) → `typecheck` → `lint` → `build` → `start` → health → `status` → `stop`, all pass |
+| Boot with optional adapters absent | pass — `status healthy`, 10 machine metrics, `projects=0`, no crash |
+| Runtime dogfood | pass — all five views render; refresh recovers to `live`; samples advance with navigation count 1 |
+| Application restart with the browser open | pass — banner during the outage, new pid, browser returns to `live` with no reload |
+| Duplicate runtime / listener check | pass — one owned runtime; three outage/recovery cycles leave timer and listener counts unchanged |
+| Long-run degraded soak | pass — 4.3 h with the project source offline: runtime `healthy`, 10/10 metrics live, activity bounded at 13 events |
+| Secret scan across every endpoint | pass — no credential words, bearer values, authorization headers, environment dump, or opaque tokens |
+| Console/page errors on a clean load | pass — zero failing requests; a connection reset appears only during a deliberate mid-session restart |
+| `git diff --check` and complete diff review | pass |
+
+### Alpha exit criteria
+
+All sixteen accepted verification items now have direct evidence. Item 6 (real
+Astral/repository state) was proven in S2 against Astral Bridge 0.31.0 and is
+re-proven here against a controlled fixture for the degraded cases.
+
 ## Known limitations carried forward
 
 - **Astral exposes no commit history.** `astral_resume` reports the current HEAD, but neither `standard` nor `full` tool mode offers a `git log` equivalent, and reading `.git` directly is blocked by Astral's own `blockedGlobs` — correctly. "Recent commits" is therefore absent from the contract rather than faked. The smallest exact capability gap to close in Astral is a read-only bounded `git_log`-style tool; Braniac must not grow its own Git execution path to fill it. Recorded in `docs/decisions/ADR-0002-astral-integration-boundary.md`.
@@ -182,17 +256,41 @@ Two defects were found and fixed during verification:
 - Piping the stdout of `scripts/start.ps1` does not observe end-of-output until Braniac stops, because Windows hands inheritable handles down to the detached runtime. Interactive use and `npm start` are unaffected; this is documented in `scripts/lib/invoke-braniac.ps1` and `scripts/braniac.mjs`.
 - GPU telemetry depends on `nvidia-smi`; it degrades to unavailable rather than being approximated.
 
-## Next slice — CLEARED TO START
+## Next slice — AWAITING OWNER DIRECTION
 
-`BR-000A-S3 — Alpha Completion and Degraded-Path Closure`
+`BR-000A` is closed: every accepted verification item in
+`docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` now has direct evidence, and the
+specification's completion definition is satisfied — the owner can start Braniac
+locally, open one dashboard, and see truthful live machine and project state with
+clear health and freshness, while optional integrations fail gracefully.
 
-Chosen as the smallest remaining gap in the accepted specification, not the next numbered capability. With machine telemetry (S1) and repository state (S2) both real, what BR-000 still asks for and does not yet have is the *completeness* of the alpha rather than another integration:
+No further slice is authorized. The accepted specification names two directions
+for what comes after the alpha, neither of which is in scope until the owner
+accepts a specification or amendment for it:
 
-1. **Verification items the specification lists that remain unproven** — fresh-clone install on a machine without the developer's state, and boot with optional adapters absent from a clean configuration.
-2. **Degraded-path closure** — Settings still has no way to see or correct a misconfigured Astral endpoint, and the empty/disabled paths for the remaining adapters have never been exercised in a browser.
-3. **Cloudflare readiness at the configuration level** — required by the specification as structure, not deployment, and currently unaddressed.
+- **remote access** — the alpha is required only to be *structurally ready* for
+  later Cloudflare remote access, which it is: the runtime binds loopback by
+  default, exposes no mutating endpoint, and keeps its credential handling in the
+  environment rather than in configuration. Actually implementing a relay,
+  remote transport, authentication architecture, or any write/control surface is
+  outside BR-000A.
+- **frontend refinement** — explicitly deferred by the accepted scope, which
+  requires no visual perfection.
 
-Cognee, Tokscale, Context Vault, and the model router remain separate later integrations. Do not begin any of them, or any remote-control work, without an amended pointer.
+Cognee, Tokscale, Context Vault, the model router, and any cross-repository
+command surface remain separate later integrations. Do not begin any of them, or
+any remote-control work, without accepted authority naming the slice.
+
+### Residuals carried into whatever comes next
+
+| Item | Classification |
+| --- | --- |
+| Astral exposes no commit history, so "recent commits" is absent from the contract | accepted residual — external capability gap, recorded in `docs/decisions/ADR-0002-astral-integration-boundary.md` |
+| Ahead/behind requires a configured upstream to be reported | accepted residual — inherent to the porcelain source |
+| A repository with no Astral recovery checkpoint reports no specification or slice | accepted residual — Braniac does not parse other repositories' pointer files by design |
+| Settings is read-only; a misconfigured endpoint is diagnosed but must be corrected in `config/local.json` | accepted residual — the alpha scope excludes a preferences system |
+| Piping `scripts/start.ps1` stdout does not observe end-of-output until Braniac stops | accepted residual — Windows handle inheritance; `npm start` is unaffected and documented |
+| Cognee, Tokscale, model router report `disabled` | deferred with authority — later integrations |
 
 ### Prior gate — S2 readiness, confirmed in the S1R run
 
