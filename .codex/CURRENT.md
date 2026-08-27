@@ -1,16 +1,16 @@
 # Braniac Current Work Pointer
 
-**State:** BR-002 ACCEPTED — BR-002-S1 COMPLETE; implementation VERIFIED
+**State:** BR-002 ACCEPTED — BR-002-S2 ACTIVE; implementation IN PROGRESS
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
 **Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
 **Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
 **Active specification:** `docs/specs/BR-002_STATE_AGGREGATOR_EVENT_CONTRACT.md` (ACCEPTED)
-**Active slice:** none — `BR-002-S1` is closed; later slices require new owner authorization
+**Active slice:** `BR-002-S2` — Unified Event Envelope + Deduplication
 **Working branch:** `feature/br-002-state-event-contract`
 **Repository baseline:** `ad65313316a08339706b11e438a3885f2172019c` — documentation-only BR-000B deferral descendant
 **Product baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
-**Working tree:** BR-002-S1 implementation and durable closure
-**Verification:** PASS — full S1 static, unit/integration, build, browser, lifecycle, contract, and degraded-path gates
+**Working tree:** BR-002-S2 implementation from verified S1 closure `f76b078a3de3ed8b1b25d33c3fb79a207ea4984f`
+**Verification:** PENDING — S2 implementation and closure gates not yet run
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
@@ -21,8 +21,22 @@
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
 | `BR-000B` — Cognee Power Modes | ACCEPTED — DEFERRED; NOT BLOCKING |
 | `BR-002-S1` — Versioned State Envelope + Adapter Health Contract | COMPLETE — VERIFIED |
+| `BR-002-S2` — Unified Event Envelope + Deduplication | ACTIVE — IMPLEMENTATION IN PROGRESS |
 
 **Slice commits:** `3291e96` (BR-002-S1 implementation), `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
+
+## Active: BR-002-S2 — Unified Event Envelope + Deduplication
+
+**Owner authorization:** verified in the owner-started Codex Desktop session on 2026-08-28
+**Starting baseline:** `f76b078a3de3ed8b1b25d33c3fb79a207ea4984f`
+**Status:** IMPLEMENTATION IN PROGRESS
+**Current step:** migrate the bounded activity path to the versioned unified event envelope
+**Next action:** implement, verify, close, commit, push, and stop before BR-002-S3
+
+Authorized scope is limited to the accepted S2 event-envelope and
+deduplication boundary. Existing activity display, REST state, SSE activity,
+provider isolation, local-first operation, bounded retention, and degraded
+behavior must remain intact. BR-002-S3 and BR-002-S4 are not active.
 
 ## Completed: BR-002-S1 — Versioned State Envelope + Adapter Health Contract
 

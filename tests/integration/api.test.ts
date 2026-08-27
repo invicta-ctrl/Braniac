@@ -2,6 +2,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRuntime, type BraniacRuntime } from '../../src/server/runtime.js';
+import { EVENT_SCHEMA_VERSION, decodeBraniacEvent } from '../../src/shared/event-contract.js';
 import { DEFAULT_CONFIG } from '../../src/shared/schemas/config.js';
 import { decodeBraniacState, decodeHealthResponse } from '../../src/shared/state-contract.js';
 import type {
@@ -99,6 +100,10 @@ describe('GET /api/state', () => {
   it('records the runtime start as a real activity event', async () => {
     const body = (await (await fetch(`${baseUrl}/api/state`)).json()) as BraniacState;
     expect(body.activity.some((event) => event.kind === 'runtime.started')).toBe(true);
+    expect(body.events?.some((event) => event.type === 'runtime.started')).toBe(true);
+    expect(body.events?.every((event) => event.schemaVersion === EVENT_SCHEMA_VERSION)).toBe(true);
+    expect(body.events?.every((event) => decodeBraniacEvent(event).ok)).toBe(true);
+    expect(body.events?.map((event) => event.id)).toEqual(body.activity.map((event) => event.id));
   });
 
   it('reports unimplemented adapters truthfully rather than as healthy', async () => {

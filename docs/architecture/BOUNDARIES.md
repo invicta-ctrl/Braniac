@@ -83,9 +83,40 @@ success or failure.
 | `disabled` | `disabled` |
 | `unconfigured` (transition) | `unknown` |
 
-BR-002-S2 may introduce a separately versioned event envelope, but it must not
-change this state compatibility policy implicitly. Event migration remains
-inactive until separately authorized.
+## Unified event contract
+
+BR-002-S2 introduces `BraniacEventEnvelope` in
+`src/shared/event-contract.ts` with independent event schema version `1.0.0`.
+Every envelope carries stable type/category, observed time, normalized source,
+stable target identity, nullable severity, transition/sample semantics,
+semantic dedupe identity, and a bounded JSON payload. The decoder rejects an
+unsupported event version or malformed semantic field locally.
+
+The state contract remains `1.0.0`. Its existing `activity` collection is a
+compatibility projection from the same envelope store, while the additive
+`events` collection exposes the new contract. SSE preserves `activity` frames
+and emits matching `event` frames. Existing activity display therefore remains
+unchanged while new consumers can adopt the versioned envelope without parsing
+display text.
+
+Current producer migration map:
+
+| Producer | Category / target | Dedupe stream |
+|---|---|---|
+| runtime lifecycle | `runtime` / Braniac runtime | runtime-lifetime events are unique and not deduped |
+| adapter status tracker | `adapter` / stable adapter id | latest resulting status per adapter |
+| project transition tracker | `project` / stable project id | presence, status, branch, HEAD, dirty, and slice dimensions per project |
+| attention tracker | `attention` / machine, adapter, or project | raised/cleared episode per attention id |
+| SSE client lifecycle | `stream` / browser SSE stream | attached/idle state for the shared stream |
+
+Deduplication is centralized in `ActivityLog`. Its identity includes event
+schema version, type, source, target, and producer-supplied resulting state.
+Each transition stream retains only its latest identity, so repeated
+observations are suppressed, recovery is emitted, and a later failure episode
+is emitted again. The dedupe map is LRU-bounded relative to activity retention;
+sample events are not retained by this activity path. Payload key count, array
+length, nesting, text, and serialized bytes are hard-bounded, and sensitive
+field names are redacted before an envelope leaves the backend.
 
 ## Cross-repository boundary
 

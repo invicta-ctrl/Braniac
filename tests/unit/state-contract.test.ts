@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { pendingAdapterHealth } from '../../src/server/adapters/registry.js';
+import { EVENT_SCHEMA_VERSION, type BraniacEventEnvelope } from '../../src/shared/event-contract.js';
 import { DEFAULT_CONFIG } from '../../src/shared/schemas/config.js';
 import {
   adapterHealthIssue,
@@ -76,6 +77,23 @@ function health(overrides: Partial<HealthResponse> = {}): HealthResponse {
     adapters: [{ id: 'system', status: 'healthy' }],
     attentionCount: 0,
     streamClients: 1,
+    ...overrides,
+  };
+}
+
+function event(overrides: Partial<BraniacEventEnvelope> = {}): BraniacEventEnvelope {
+  return {
+    schemaVersion: EVENT_SCHEMA_VERSION,
+    id: 'event-1',
+    type: 'runtime.started',
+    category: 'runtime',
+    occurredAt: NOW,
+    source: { adapterId: 'runtime', origin: 'test' },
+    target: { kind: 'runtime', id: 'braniac' },
+    severity: 'info',
+    semantics: 'transition',
+    dedupeKey: null,
+    payload: { title: 'Braniac started' },
     ...overrides,
   };
 }
@@ -166,6 +184,13 @@ describe('state contract compatibility boundary', () => {
     const decoded = decodeBraniacState(value);
     expect(decoded.ok).toBe(true);
     if (decoded.ok) expect(decoded.value.contractVersion).toBe(CONTRACT_VERSION);
+  });
+
+  it('accepts the additive event collection but rejects a malformed envelope locally', () => {
+    expect(decodeBraniacState(state({ events: [event()] })).ok).toBe(true);
+    expect(
+      decodeBraniacState({ ...state(), events: [{ ...event(), schemaVersion: '9.0.0' }] }),
+    ).toMatchObject({ ok: false, code: 'malformed-contract' });
   });
 
   it('rejects an unsupported version explicitly', () => {

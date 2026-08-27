@@ -139,20 +139,29 @@ describe('RingBuffer', () => {
 });
 
 describe('ActivityLog', () => {
+  const eventInput = (title: string) => ({
+    type: 'runtime.test_changed',
+    category: 'runtime' as const,
+    severity: 'info' as const,
+    source: { adapterId: 'test', origin: 'unit' },
+    target: null,
+    payload: { title },
+  });
+
   it('bounds retention and returns newest first', () => {
     const log = new ActivityLog(3);
     for (const title of ['a', 'b', 'c', 'd']) {
-      log.record({ kind: 'test', severity: 'info', title });
+      log.record(eventInput(title));
     }
     expect(log.size).toBe(3);
-    expect(log.list().map((event) => event.title)).toEqual(['d', 'c', 'b']);
+    expect(log.list().map((event) => event.payload.title)).toEqual(['d', 'c', 'b']);
   });
 
   it('assigns unique ids to events recorded in the same millisecond', () => {
     const log = new ActivityLog(10);
     const ids = new Set(
       Array.from({ length: 20 }, () =>
-        log.record({ kind: 'test', severity: 'info', title: 'x', at: 1_700_000_000_000 }).id,
+        log.record({ ...eventInput('x'), at: 1_700_000_000_000 })!.id,
       ),
     );
     expect(ids.size).toBe(20);
@@ -160,9 +169,9 @@ describe('ActivityLog', () => {
 
   it('normalizes optional fields', () => {
     const log = new ActivityLog(2);
-    const event = log.record({ kind: 'test', severity: 'warning', title: 'x' });
-    expect(event.detail).toBeNull();
-    expect(event.source).toBe('braniac');
-    expect(Number.isNaN(Date.parse(event.at))).toBe(false);
+    const event = log.record({ ...eventInput('x'), severity: 'warning' })!;
+    expect(event.dedupeKey).toBeNull();
+    expect(event.source).toEqual({ adapterId: 'test', origin: 'unit' });
+    expect(Number.isNaN(Date.parse(event.occurredAt))).toBe(false);
   });
 });

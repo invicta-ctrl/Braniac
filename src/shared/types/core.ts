@@ -1,3 +1,9 @@
+import type {
+  BraniacEventEnvelope,
+  EventSeverity,
+  LegacyActivityProjection,
+} from '../event-contract.js';
+
 /**
  * Braniac normalized contracts.
  *
@@ -127,21 +133,12 @@ export interface ProcessSnapshot {
   source: SourceMetadata;
 }
 
-export type ActivitySeverity = 'info' | 'warning' | 'critical';
+export type ActivitySeverity = EventSeverity;
 
-/**
- * A meaningful state transition. Events are emitted on change only — never once
- * per sampling tick — and retention is bounded in memory.
- */
-export interface ActivityEvent {
-  id: string;
-  at: string;
-  kind: string;
-  severity: ActivitySeverity;
-  title: string;
-  detail: string | null;
-  source: string;
-}
+/** Contract 1.0.0 compatibility projection of the versioned event envelope. */
+export type ActivityEvent = LegacyActivityProjection;
+
+export type { BraniacEventEnvelope };
 
 export type AttentionSeverity = 'warning' | 'critical';
 
@@ -347,6 +344,8 @@ export interface BraniacState {
   adapters: AdapterHealth[];
   attention: AttentionItem[];
   activity: ActivityEvent[];
+  /** Additive S2 event-envelope collection; activity remains the 1.0.0 projection. */
+  events?: BraniacEventEnvelope[];
 }
 
 /** Safe, secret-free configuration view for the Settings screen. */

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRuntime, type BraniacRuntime } from '../../src/server/runtime.js';
+import { decodeBraniacEvent, type BraniacEventEnvelope } from '../../src/shared/event-contract.js';
 import { DEFAULT_CONFIG } from '../../src/shared/schemas/config.js';
 import { decodeBraniacState } from '../../src/shared/state-contract.js';
 import type { BraniacState } from '../../src/shared/types/core.js';
@@ -86,6 +87,42 @@ async function readStateFrames(count: number, timeoutMs = 15_000): Promise<Brani
   return frames;
 }
 
+async function readEventEnvelope(timeoutMs = 5000): Promise<BraniacEventEnvelope | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${baseUrl}/api/events`, { signal: controller.signal });
+    const reader = response.body?.getReader();
+    if (reader === undefined) throw new Error('no response body');
+    const decoder = new TextDecoder();
+    let buffer = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return null;
+      buffer += decoder.decode(value, { stream: true });
+      let separator = buffer.indexOf('\n\n');
+      while (separator !== -1) {
+        const chunk = buffer.slice(0, separator);
+        buffer = buffer.slice(separator + 2);
+        const lines = chunk.split('\n');
+        if (lines.includes('event: event')) {
+          const dataLine = lines.find((line) => line.startsWith('data: '));
+          if (dataLine !== undefined) {
+            const decoded = decodeBraniacEvent(JSON.parse(dataLine.slice(6)) as unknown);
+            expect(decoded.ok).toBe(true);
+            await reader.cancel();
+            return decoded.ok ? decoded.value : null;
+          }
+        }
+        separator = buffer.indexOf('\n\n');
+      }
+    }
+  } finally {
+    clearTimeout(timer);
+    controller.abort();
+  }
+}
+
 /** Waits for a condition that settles asynchronously after a socket closes. */
 async function waitFor(predicate: () => boolean, timeoutMs = 5000): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
@@ -136,6 +173,14 @@ describe('SSE stream', () => {
     expect(first).toContain('retry: 3000');
     await reader.cancel();
     controller.abort();
+  });
+
+  it('emits a validated unified event envelope without removing compatibility frames', async () => {
+    const event = await readEventEnvelope();
+    expect(event?.type).toBe('stream.attached');
+    expect(event?.category).toBe('stream');
+    expect(event?.semantics).toBe('transition');
+    expect(event?.target).toEqual({ kind: 'stream', id: 'browser-sse' });
   });
 });
 
@@ -199,6 +244,7 @@ describe('SSE resource safety', () => {
     const [state] = await readStateFrames(1);
     expect(state!.history.length).toBeLessThanOrEqual(DEFAULT_CONFIG.sampling.historySamples);
     expect(state!.activity.length).toBeLessThanOrEqual(DEFAULT_CONFIG.sampling.activityLimit);
+    expect(state!.events?.length).toBeLessThanOrEqual(DEFAULT_CONFIG.sampling.activityLimit);
   });
 
   it('closes every attached client when the runtime shuts down', async () => {

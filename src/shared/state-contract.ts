@@ -7,6 +7,7 @@ import {
   type FreshnessState,
   type HealthResponse,
 } from './types/core.js';
+import { decodeBraniacEvent } from './event-contract.js';
 
 export const SUPPORTED_STATE_CONTRACT_VERSIONS = [CONTRACT_VERSION] as const;
 
@@ -102,6 +103,13 @@ export function decodeBraniacState(value: unknown): ContractDecodeResult<Braniac
   if (!Array.isArray(value.adapters)) return malformed('State adapters must be an array.');
   if (!Array.isArray(value.attention)) return malformed('State attention must be an array.');
   if (!Array.isArray(value.activity)) return malformed('State activity must be an array.');
+  if (value.events !== undefined) {
+    if (!Array.isArray(value.events)) return malformed('State events must be an array.');
+    for (const event of value.events) {
+      const decoded = decodeBraniacEvent(event);
+      if (!decoded.ok) return malformed(`State event is malformed: ${decoded.message}`);
+    }
+  }
 
   for (const adapter of value.adapters) {
     const issue = adapterHealthIssue(adapter);

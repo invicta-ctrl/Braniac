@@ -3,7 +3,6 @@ import os from 'node:os';
 import type { BraniacConfig } from '../../shared/schemas/config.js';
 import type {
   AdapterHealth,
-  ActivityEvent,
   AttentionItem,
   BraniacState,
   HealthResponse,
@@ -14,6 +13,7 @@ import type {
   SystemSnapshot,
 } from '../../shared/types/core.js';
 import { CONTRACT_VERSION } from '../../shared/types/core.js';
+import type { BraniacEventEnvelope } from '../../shared/event-contract.js';
 import { AstralAdapter } from '../adapters/astral/index.js';
 import { pendingAdapterHealth } from '../adapters/registry.js';
 import { ConfigRegistrySource } from '../registry/config-source.js';
@@ -47,7 +47,7 @@ export interface AggregatorOptions {
 }
 
 export type StateListener = (state: BraniacState) => void;
-export type ActivityListener = (event: ActivityEvent) => void;
+export type ActivityListener = (event: BraniacEventEnvelope) => void;
 
 export class StateAggregator {
   private readonly config: BraniacConfig;
@@ -134,10 +134,15 @@ export class StateAggregator {
     this.startedAt = this.now();
 
     this.record({
-      kind: 'runtime.started',
+      type: 'runtime.started',
+      category: 'runtime',
       severity: 'info',
-      title: 'Braniac started',
-      detail: `${os.platform()} ${os.release()} · sampling every ${this.config.sampling.fastIntervalMs}ms`,
+      source: { adapterId: 'runtime', origin: 'state-aggregator' },
+      target: { kind: 'runtime', id: 'braniac' },
+      payload: {
+        title: 'Braniac started',
+        detail: `${os.platform()} ${os.release()} · sampling every ${this.config.sampling.fastIntervalMs}ms`,
+      },
     });
 
     this.tickFast();
@@ -230,7 +235,21 @@ export class StateAggregator {
     this.projects = this.buildProjectList(now);
 
     for (const transition of this.projectTransitions.reconcile(this.projects)) {
-      this.record({ ...transition, at: now });
+      this.record({
+        type: transition.kind,
+        category: 'project',
+        severity: transition.severity,
+        source: { adapterId: 'projects', origin: 'project-transition-tracker' },
+        target: {
+          kind: 'project',
+          id: transition.source,
+          projectId: transition.source,
+        },
+        payload: { title: transition.title, detail: transition.detail },
+        dedupeKey: `${transition.kind}:${transition.detail ?? transition.title}`,
+        dedupeGroup: projectDedupeGroup(transition.kind, transition.source),
+        at: now,
+      });
     }
 
     this.refreshAttention(this.system.buildSnapshot(now), now);
@@ -256,22 +275,31 @@ export class StateAggregator {
 
     for (const item of opened) {
       this.record({
-        kind: 'attention.raised',
+        type: 'attention.raised',
+        category: 'attention',
         severity: item.severity,
-        title: item.title,
-        detail: item.detail,
-        source: item.source,
+        source: { adapterId: item.source, origin: 'attention-tracker' },
+        target: attentionTarget(item),
+        payload: { title: item.title, detail: item.detail, attentionId: item.id },
+        dedupeKey: `raised:${item.id}`,
+        dedupeGroup: `attention:${item.id}`,
         at: now,
       });
     }
     for (const item of closed) {
       this.record({
-        kind: 'attention.cleared',
+        type: 'attention.cleared',
+        category: 'attention',
         severity: 'info',
-        title: `${item.title} cleared`,
-        detail: 'The condition is no longer met.',
-        // Attributed to whatever raised it, so a cleared row reads like its pair.
-        source: item.source,
+        source: { adapterId: item.source, origin: 'attention-tracker' },
+        target: attentionTarget(item),
+        payload: {
+          title: `${item.title} cleared`,
+          detail: 'The condition is no longer met.',
+          attentionId: item.id,
+        },
+        dedupeKey: `cleared:${item.id}`,
+        dedupeGroup: `attention:${item.id}`,
         at: now,
       });
     }
@@ -286,19 +314,28 @@ export class StateAggregator {
       if (previous === undefined) continue; // first observation is not a transition
 
       this.record({
-        kind: 'adapter.status_changed',
+        type: 'adapter.status_changed',
+        category: 'adapter',
         severity: adapter.status === 'healthy' ? 'info' : adapter.required ? 'critical' : 'warning',
-        title: `${adapter.label} ${adapter.status}`,
-        detail: adapter.lastError ?? adapter.detail,
-        source: adapter.id,
+        source: { adapterId: adapter.id, origin: 'state-aggregator' },
+        target: { kind: 'adapter', id: adapter.id },
+        payload: {
+          title: `${adapter.label} ${adapter.status}`,
+          detail: adapter.lastError ?? adapter.detail,
+          previousStatus: previous,
+          status: adapter.status,
+        },
+        dedupeKey: `status:${adapter.status}`,
+        dedupeGroup: `adapter.status:${adapter.id}`,
         at: now,
       });
     }
   }
 
   /** Record an activity event and notify listeners. */
-  record(input: Parameters<ActivityLog['record']>[0]): ActivityEvent {
+  record(input: Parameters<ActivityLog['record']>[0]): BraniacEventEnvelope | null {
     const event = this.activity.record(input);
+    if (event === null) return null;
     for (const listener of this.activityListeners) listener(event);
     return event;
   }
@@ -332,7 +369,8 @@ export class StateAggregator {
       history: this.history.toArray(),
       adapters: this.adapterHealth(now),
       attention: this.currentAttention,
-      activity: this.activity.list(),
+      activity: this.activity.listLegacy(),
+      events: this.activity.list(),
     };
   }
 
@@ -404,6 +442,30 @@ export class StateAggregator {
     if (required.some((adapter) => adapter.status === 'degraded')) return 'degraded';
     return 'healthy';
   }
+}
+
+function attentionTarget(item: Pick<AttentionItem, 'id' | 'source'>): {
+  kind: 'machine' | 'adapter' | 'project';
+  id: string;
+  projectId?: string;
+} {
+  const projectMatch = /^project\.(.+)\.(?:offline|blocked|stale)$/.exec(item.id);
+  if (projectMatch?.[1] !== undefined) {
+    return { kind: 'project', id: projectMatch[1], projectId: projectMatch[1] };
+  }
+  if (item.id.startsWith('adapter.')) return { kind: 'adapter', id: item.source };
+  return { kind: 'machine', id: 'local' };
+}
+
+function projectDedupeGroup(type: string, projectId: string): string {
+  const transition = type.replace(/^project\./, '');
+  const dimension =
+    transition === 'connected' || transition === 'disconnected'
+      ? 'presence'
+      : transition === 'degraded' || transition === 'recovered'
+        ? 'status'
+        : transition.replace(/_changed$/, '');
+  return `project.${dimension}:${projectId}`;
 }
 
 function toHistorySample(snapshot: SystemSnapshot | null, now: number): HistorySample {

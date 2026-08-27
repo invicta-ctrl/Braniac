@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 import type { BraniacConfig } from '../shared/schemas/config.js';
+import { eventToLegacyActivity } from '../shared/event-contract.js';
 import { createRequestHandler } from './api/routes.js';
 import { createStaticSite, type StaticSite } from './api/static.js';
 import { SseHub } from './events/sse.js';
@@ -61,12 +62,20 @@ export function createRuntime(options: RuntimeOptions): BraniacRuntime {
 
       const attached = count > 0;
       aggregator.record({
-        kind: attached ? 'stream.attached' : 'stream.idle',
+        type: attached ? 'stream.attached' : 'stream.idle',
+        category: 'stream',
         severity: 'info',
-        title: attached ? 'Live stream attached' : 'Live stream idle',
-        detail: attached
-          ? 'A browser is receiving live telemetry.'
-          : 'No browser is currently attached.',
+        source: { adapterId: 'runtime', origin: 'sse-hub' },
+        target: { kind: 'stream', id: 'browser-sse' },
+        payload: {
+          title: attached ? 'Live stream attached' : 'Live stream idle',
+          detail: attached
+            ? 'A browser is receiving live telemetry.'
+            : 'No browser is currently attached.',
+          state: attached ? 'attached' : 'idle',
+        },
+        dedupeKey: attached ? 'attached' : 'idle',
+        dedupeGroup: 'stream.clients',
       });
     },
   });
@@ -95,7 +104,11 @@ export function createRuntime(options: RuntimeOptions): BraniacRuntime {
   server.requestTimeout = 0;
 
   aggregator.onState((state) => hub.broadcast('state', state));
-  aggregator.onActivity((event) => hub.broadcast('activity', event));
+  aggregator.onActivity((event) => {
+    // Preserve the existing frame while adding the independently versioned envelope.
+    hub.broadcast('activity', eventToLegacyActivity(event));
+    hub.broadcast('event', event);
+  });
 
   return {
     server,
