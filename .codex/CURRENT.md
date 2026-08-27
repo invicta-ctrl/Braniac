@@ -315,12 +315,15 @@ any remote-control work, without accepted authority naming the slice.
 | Item | Value |
 | --- | --- |
 | Remote | `origin` → `https://github.com/invicta-ctrl/Braniac.git` |
-| Branch | `feature/br-000-private-alpha` |
-| Push | first non-force push, owner-authorized |
+| Branch | `feature/br-000-private-alpha` — **published** |
+| Upstream | `origin/feature/br-000-private-alpha`, tracking configured |
+| Push | first non-force push, owner-authorized; branch created, nothing overwritten |
+| `main` | untouched at `fd46e41afad22efb50da020b8f69fa8729a0f6fc` |
 | Integration to `main` | not performed, not authorized |
 
-The exact pushed SHA and local/upstream/remote parity are recorded in the
-closure report for the push session.
+The BR-000A closure history is remotely durable and recoverable from a fresh
+clone of this branch. Parity was verified against a direct `ls-remote` query
+rather than the push command's own output.
 
 ## BR-000A closure state
 
