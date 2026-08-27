@@ -256,6 +256,11 @@ export class AstralAdapter {
         git,
         current,
         status: deriveProjectStatus({ reachable, stale, git, current }),
+        // Everything this adapter returns was discovered by reading it. The
+        // registry layer above re-labels anything it also knows about.
+        origin: 'discovered',
+        reachable,
+        registry: null,
         selected: this.defaultRoot !== null && sameRoot(record.root, this.defaultRoot),
         note: record.note ?? (reachable ? null : this.lastError),
         source: buildSourceMetadata({

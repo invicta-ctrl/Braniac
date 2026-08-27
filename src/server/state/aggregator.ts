@@ -16,6 +16,8 @@ import type {
 import { CONTRACT_VERSION } from '../../shared/types/core.js';
 import { AstralAdapter } from '../adapters/astral/index.js';
 import { pendingAdapterHealth } from '../adapters/registry.js';
+import { ConfigRegistrySource } from '../registry/config-source.js';
+import { ProjectRegistry } from '../registry/registry.js';
 import { SystemAdapter } from '../adapters/system/index.js';
 import { ActivityLog } from '../events/activity-log.js';
 import { AttentionTracker, evaluateAttention } from './attention.js';
@@ -37,6 +39,8 @@ export interface AggregatorOptions {
   systemAdapter?: SystemAdapter;
   /** Injected so tests can substitute a deterministic project source. */
   astralAdapter?: AstralAdapter;
+  /** Injected so tests can substitute a deterministic registry. */
+  projectRegistry?: ProjectRegistry;
   /** Reports the number of attached SSE clients for runtime health. */
   streamClientCount?: () => number;
   now?: () => number;
@@ -53,6 +57,7 @@ export class StateAggregator {
 
   private readonly system: SystemAdapter;
   private readonly astral: AstralAdapter;
+  private readonly registry: ProjectRegistry;
   private readonly history: RingBuffer<HistorySample>;
   private readonly activity: ActivityLog;
   private readonly attention = new AttentionTracker();
@@ -106,6 +111,10 @@ export class StateAggregator {
         // logged, or included in any API payload.
         token: process.env[this.config.astral.tokenEnvVar] ?? null,
       });
+
+    this.registry =
+      options.projectRegistry ??
+      new ProjectRegistry(new ConfigRegistrySource(this.config.projects));
   }
 
   onState(listener: StateListener): () => void {
@@ -133,19 +142,23 @@ export class StateAggregator {
 
     this.tickFast();
     await this.tickSlow();
+    // The registry is local and cheap, so it is loaded before the first frame:
+    // registered projects should be listed from the start, even if no project
+    // source can reach any of them.
+    await this.registry.refresh();
     // The first Astral sweep is deliberately not awaited: Astral may be absent
     // or slow, and startup must not wait on an optional adapter.
-    void this.tickAstral();
+    void this.tickProjects();
 
     this.fastTimer = setInterval(() => this.tickFast(), this.config.sampling.fastIntervalMs);
     this.slowTimer = setInterval(() => {
       void this.tickSlow();
     }, this.config.sampling.slowIntervalMs);
-    // No timer at all for a disabled project source, rather than a timer that
-    // wakes up only to return immediately.
-    if (this.config.adapters.astral) {
+    // No timer when there is nothing to refresh — neither a project source nor
+    // a registered project — rather than one that wakes only to return.
+    if (this.config.adapters.astral || this.registry.size > 0) {
       this.astralTimer = setInterval(() => {
-        void this.tickAstral();
+        void this.tickProjects();
       }, this.config.astral.refreshIntervalMs);
       this.astralTimer.unref?.();
     }
@@ -207,13 +220,14 @@ export class StateAggregator {
    * separate timer from machine telemetry, so however long Astral takes the
    * 2-second CPU/RAM loop keeps its cadence.
    */
-  private async tickAstral(): Promise<void> {
-    if (!this.config.adapters.astral) return;
-
-    await this.astral.refresh();
+  private async tickProjects(): Promise<void> {
+    await this.registry.refresh();
+    if (this.config.adapters.astral) {
+      await this.astral.refresh();
+    }
 
     const now = this.now();
-    this.projects = this.astral.buildProjects(now);
+    this.projects = this.buildProjectList(now);
 
     for (const transition of this.projectTransitions.reconcile(this.projects)) {
       this.record({ ...transition, at: now });
@@ -313,7 +327,7 @@ export class StateAggregator {
       system: snapshot,
       // Rebuilt on read so freshness ages between sweeps rather than looking
       // live until the next one lands.
-      projects: this.astral.buildProjects(now),
+      projects: this.buildProjectList(now),
       history: this.history.toArray(),
       adapters: this.adapterHealth(now),
       attention: this.currentAttention,
@@ -323,7 +337,19 @@ export class StateAggregator {
 
   /** Normalized projects for the API, without rebuilding the whole envelope. */
   getProjects(): ProjectState[] {
-    return this.astral.buildProjects(this.now());
+    return this.buildProjectList(this.now());
+  }
+
+  /**
+   * Live projects reconciled against the registry.
+   *
+   * Reconciliation happens above the adapter so the adapter stays "what a
+   * project source can read" and the registry stays "what we know exists".
+   * Swapping the registry source later changes neither.
+   */
+  private buildProjectList(now: number): ProjectState[] {
+    const discovered = this.config.adapters.astral ? this.astral.buildProjects(now) : [];
+    return this.registry.reconcile(discovered, now);
   }
 
   getHealth(): HealthResponse {

@@ -38,6 +38,9 @@ export function ProjectRow({
         <StatusDot tone={projectTone(project.status)} label={`${repository.name} ${project.status}`} />
         <span className="project__name">{repository.name}</span>
         {project.selected && <span className="project__flag">default</span>}
+        {project.origin === 'registered' && (
+          <span className="project__flag project__flag--registered">registered</span>
+        )}
         <span className="project__status">{project.status}</span>
       </span>
 

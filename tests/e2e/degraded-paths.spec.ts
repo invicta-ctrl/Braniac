@@ -26,6 +26,8 @@ interface BraniacOptions {
   staleAfterMs?: number;
   refreshIntervalMs?: number;
   requestTimeoutMs?: number;
+  /** Interim registry entries, as the owner would configure them. */
+  projects?: { root: string; label?: string }[];
 }
 
 /** A Braniac runtime owned by this spec, isolated from the operator's own. */
@@ -53,6 +55,7 @@ class Braniac {
           requestTimeoutMs: this.options.requestTimeoutMs ?? 4000,
           staleAfterMs: this.options.staleAfterMs ?? 60_000,
         },
+        projects: this.options.projects ?? [],
       }),
       'utf8',
     );
@@ -337,6 +340,127 @@ test.describe('healthy project source: detail and responsive behaviour', () => {
     await page.getByRole('button', { name: 'Activity' }).click();
     await expect(page.getByRole('region', { name: 'Activity' })).toBeVisible();
     expect(await overflow()).toBeLessThanOrEqual(1);
+  });
+});
+
+test.describe('project registry and selector', () => {
+  let astral: FakeAstral;
+  let braniac: Braniac;
+  const PORT = 7435;
+
+  test.beforeAll(async () => {
+    astral = new FakeAstral({
+      workspaces: twoRepositoryFixture(),
+      defaultRoot: 'D:\\work\\alpha',
+    });
+    const endpoint = await astral.listen();
+    braniac = new Braniac({
+      port: PORT,
+      astralEndpoint: endpoint,
+      refreshIntervalMs: 1000,
+      // "Ghost" is registered but no source can reach it.
+      projects: [
+        { root: 'D:\\work\\alpha', label: 'Alpha' },
+        { root: 'D:\\work\\ghost', label: 'Ghost' },
+      ],
+    });
+    await braniac.start();
+    await waitForAdapterStatus(braniac, 'healthy');
+  });
+
+  test.afterAll(async () => {
+    await braniac.stop();
+    await astral.close();
+  });
+
+  test('lists a registered-but-unreachable repository instead of hiding it', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+
+    const rows = page.locator('.project');
+    await expect(rows).toHaveCount(3, { timeout: 25_000 });
+
+    const ghost = rows.filter({ hasText: 'Ghost' });
+    await expect(ghost).toBeVisible();
+    await expect(ghost).toContainText('registered');
+    await expect(ghost).toContainText('offline');
+    // No invented Git state for something never read.
+    await expect(ghost.locator('.project__branch')).toHaveText('—');
+
+    // The registry says what it is, and does not claim to be governance.
+    await expect(page.getByText(/not repository governance/i)).toBeVisible();
+  });
+
+  test('the registry label overrides the directory basename', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(3, { timeout: 25_000 });
+
+    // "alpha" is registered as "Alpha"; "beta" is unregistered and keeps its
+    // basename, which proves the label is applied per project.
+    await expect(page.locator('.project').filter({ hasText: 'Alpha' })).toBeVisible();
+    await expect(page.locator('.project').filter({ hasText: 'beta' })).toBeVisible();
+  });
+
+  test('selecting a project focuses the list and survives a reload', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(3, { timeout: 25_000 });
+
+    const selector = page.getByLabel('Active project');
+    await expect(selector).toBeVisible();
+    await selector.selectOption({ label: 'beta' });
+
+    await expect(page.locator('.project')).toHaveCount(1);
+    await expect(page.locator('.project')).toContainText('beta');
+
+    // The exact target identity is shown, and labelled as read-only.
+    await expect(page.locator('.selector__target-id')).toContainText('prj_');
+    await expect(page.locator('.selector__readonly')).toHaveText('read-only');
+
+    // Selection is a preference, so it survives a reload.
+    await page.reload();
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(1, { timeout: 25_000 });
+    await expect(page.locator('.project')).toContainText('beta');
+
+    await page.getByLabel('Active project').selectOption({ label: 'All projects' });
+    await expect(page.locator('.project')).toHaveCount(3);
+  });
+
+  test('selecting a project exposes no mutating control', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(3, { timeout: 25_000 });
+    await page.getByLabel('Active project').selectOption({ label: 'Alpha' });
+
+    const controls = await page.locator('button:not(.project)').allInnerTexts();
+    for (const label of controls) {
+      expect(label.toLowerCase()).not.toMatch(
+        /\b(commit|push|pull|stage|checkout|reset|clean|merge|delete|revert|apply|run)\b/,
+      );
+    }
+    await page.getByLabel('Active project').selectOption({ label: 'All projects' });
+  });
+
+  test('registered projects survive the source going offline', async ({ page }) => {
+    await page.goto(braniac.baseUrl);
+    await page.getByRole('button', { name: 'Projects' }).click();
+    await expect(page.locator('.project')).toHaveCount(3, { timeout: 25_000 });
+
+    astral.down = true;
+    await waitForAdapterStatus(braniac, 'offline');
+
+    // Both registered projects remain listed; the unregistered one may drop to
+    // offline but the registry is what guarantees Alpha and Ghost stay visible.
+    await expect(page.locator('.project').filter({ hasText: 'Alpha' })).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.locator('.project').filter({ hasText: 'Ghost' })).toBeVisible();
+    await expect(page.locator('.tag--live')).toHaveCount(0);
+
+    await expectMachineStillWorks(page);
+    astral.down = false;
   });
 });
 

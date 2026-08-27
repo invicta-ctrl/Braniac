@@ -82,8 +82,28 @@ export function ProjectDetail({
           <Field label="Recovery state" value={current.recoveryState} />
         </Section>
 
+        <Section title="Target identity">
+          <Field label="Project id" value={repository.projectId} mono />
+          <Field label="Worktree root" value={repository.rootDisplay} />
+          <Field label="Known via" value={originLabel(project.origin)} />
+          <Field
+            label="Registry"
+            value={
+              project.registry === null
+                ? null
+                : `${project.registry.label}${project.registry.authoritative ? '' : ' (non-authoritative)'}`
+            }
+          />
+          <p className="note">
+            Identity only. Braniac performs no repository writes, and selecting a project grants
+            nothing.
+          </p>
+        </Section>
+
         <Section title="Source">
           <div className="kv">
+            <dt className="kv__key">Reachable</dt>
+            <dd className="kv__value">{project.reachable ? 'yes' : 'no'}</dd>
             <dt className="kv__key">Freshness</dt>
             <dd className="kv__value">
               <FreshnessTag source={project.source} />
@@ -99,6 +119,18 @@ export function ProjectDetail({
       </div>
     </aside>
   );
+}
+
+/** Plain-language rendering of how Braniac knows about a project. */
+function originLabel(origin: ProjectState['origin']): string {
+  switch (origin) {
+    case 'registered':
+      return 'registry only — not currently readable';
+    case 'discovered':
+      return 'read live by a project source';
+    default:
+      return 'registry and live source';
+  }
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

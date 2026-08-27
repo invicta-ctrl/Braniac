@@ -73,6 +73,20 @@ export interface AstralConfig {
   changedSampleSize: number;
 }
 
+/**
+ * One entry in the interim project registry.
+ *
+ * A convenience list the owner maintains — not repository governance. It is
+ * reported as non-authoritative and is intended to be replaced by Context Vault
+ * without changing anything downstream of the registry.
+ */
+export interface ProjectEntryConfig {
+  /** Absolute workspace root. Identity is derived from this, not from a name. */
+  root: string;
+  /** Operator-facing name; falls back to the directory basename. */
+  label?: string;
+}
+
 export interface BraniacConfig {
   host: string;
   port: number;
@@ -80,6 +94,8 @@ export interface BraniacConfig {
   thresholds: ThresholdConfig;
   adapters: AdapterToggles;
   astral: AstralConfig;
+  /** Known projects, independent of what any one runtime can reach. */
+  projects: ProjectEntryConfig[];
 }
 
 export const DEFAULT_CONFIG: BraniacConfig = {
@@ -119,7 +135,11 @@ export const DEFAULT_CONFIG: BraniacConfig = {
     maxProjects: 12,
     changedSampleSize: 6,
   },
+  projects: [],
 };
+
+/** Upper bound on registry entries, so a large list cannot flood the envelope. */
+export const MAX_REGISTERED_PROJECTS = 50;
 
 /**
  * Lower bounds that protect the host machine from Braniac itself.
@@ -404,8 +424,56 @@ export function validateConfig(input: unknown): ConfigValidationResult {
   }
 
   const astral = readAstralConfig(raw, adaptersRaw, errors, warnings);
+  const projects = readProjects(raw, errors, warnings);
 
-  return { config: { host, port, sampling, thresholds, adapters, astral }, errors, warnings };
+  return {
+    config: { host, port, sampling, thresholds, adapters, astral, projects },
+    errors,
+    warnings,
+  };
+}
+
+/**
+ * The interim project registry list.
+ *
+ * A malformed entry is reported and skipped rather than rejected wholesale: one
+ * bad line in a convenience list must not stop Braniac from starting.
+ */
+function readProjects(
+  raw: Unknown | null,
+  errors: string[],
+  warnings: string[],
+): ProjectEntryConfig[] {
+  const value = raw?.projects;
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    errors.push('projects must be an array');
+    return [];
+  }
+
+  const projects: ProjectEntryConfig[] = [];
+  value.forEach((item, index) => {
+    const entry = asObject(item);
+    const root = typeof entry?.root === 'string' ? entry.root.trim() : '';
+    if (root === '') {
+      errors.push(`projects[${index}].root must be a non-empty string`);
+      return;
+    }
+
+    const label = entry?.label;
+    if (label !== undefined && typeof label !== 'string') {
+      errors.push(`projects[${index}].label must be a string`);
+      return;
+    }
+
+    if (projects.length >= MAX_REGISTERED_PROJECTS) {
+      warnings.push(`projects truncated to the first ${MAX_REGISTERED_PROJECTS} entries`);
+      return;
+    }
+    projects.push(label === undefined ? { root } : { root, label });
+  });
+
+  return projects;
 }
 
 /**

@@ -766,6 +766,86 @@ body {
   max-width: 100%;
 }
 
+.project__flag--registered {
+  color: var(--text-faint);
+  border-color: var(--line-strong);
+}
+
+/* -------------------------------------------------------------- selector -- */
+
+.selector {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.selector__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-faint);
+}
+
+.selector__control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.selector__select {
+  appearance: none;
+  background: var(--panel-alt);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 3px 26px 3px 8px;
+  cursor: pointer;
+  /* Chevron drawn inline so the control needs no icon asset. */
+  background-image: linear-gradient(45deg, transparent 50%, var(--text-faint) 50%),
+    linear-gradient(135deg, var(--text-faint) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.selector__select:hover {
+  border-color: var(--accent);
+}
+
+.selector__target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.selector__target-label {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+
+.selector__target-id {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.selector__readonly {
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  padding: 0 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 9.5px;
+}
+
 /* ---------------------------------------------------------------- detail -- */
 
 .detail {

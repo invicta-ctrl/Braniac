@@ -245,6 +245,96 @@ describe('aggregator isolation', () => {
   });
 });
 
+describe('project registry', () => {
+  /** Start with a registry naming one reachable and one unknown project. */
+  async function startWithRegistry() {
+    const endpoint = await astral.listen();
+    runtime = createRuntime({
+      config: {
+        ...DEFAULT_CONFIG,
+        host: '127.0.0.1',
+        port: 0,
+        sampling: { ...DEFAULT_CONFIG.sampling, fastIntervalMs: 300, slowIntervalMs: 10_000 },
+        adapters: { ...DEFAULT_CONFIG.adapters, astral: true },
+        astral: { ...DEFAULT_CONFIG.astral, endpoint, refreshIntervalMs: 500, staleAfterMs: 5000 },
+        projects: [
+          { root: 'D:\\work\\alpha', label: 'Alpha' },
+          { root: 'D:\\work\\ghost', label: 'Ghost' },
+        ],
+      },
+      version: 'test',
+      configSource: 'test-defaults',
+      clientRoot: null,
+    });
+    const address = await runtime.listen();
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  }
+
+  it('merges registered and discovered projects with correct provenance', async () => {
+    await startWithRegistry();
+    const projects = await waitForProjects(3);
+
+    const byName = new Map(projects.map((p) => [p.repository.name, p]));
+    // alpha is in both lists, beta only in Astral, ghost only in the registry.
+    expect(byName.get('Alpha')?.origin).toBe('both');
+    expect(byName.get('beta')?.origin).toBe('discovered');
+    expect(byName.get('Ghost')?.origin).toBe('registered');
+
+    expect(byName.get('Alpha')?.registry).toMatchObject({ authoritative: false });
+    expect(byName.get('beta')?.registry).toBeNull();
+  });
+
+  it('keeps registered projects listed when the source goes offline', async () => {
+    await startWithRegistry();
+    await waitForProjects(3);
+
+    astral.down = true;
+    const deadline = Date.now() + 12_000;
+    let offline = false;
+    while (Date.now() < deadline && !offline) {
+      offline = (await getState()).adapters.find((a) => a.id === 'astral')?.status === 'offline';
+      if (!offline) await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    expect(offline).toBe(true);
+
+    const state = await getState();
+    // The registry still names its projects; nothing silently disappeared.
+    const names = state.projects.map((p) => p.repository.name);
+    expect(names).toContain('Alpha');
+    expect(names).toContain('Ghost');
+    expect(state.projects.find((p) => p.repository.name === 'Ghost')?.reachable).toBe(false);
+    // And the machine views are untouched by any of it.
+    expect(state.runtime.status).toBe('healthy');
+  });
+
+  it('never fabricates state for a project it cannot read', async () => {
+    await startWithRegistry();
+    const projects = await waitForProjects(3);
+    const ghost = projects.find((p) => p.repository.name === 'Ghost');
+
+    expect(ghost?.git.branch).toBeNull();
+    expect(ghost?.git.head).toBeNull();
+    expect(ghost?.git.dirty).toBeNull();
+    expect(ghost?.source.freshness).toBe('offline');
+    expect(ghost?.status).toBe('offline');
+  });
+
+  it('isolates the state of every project in the merged list', async () => {
+    await startWithRegistry();
+    const projects = await waitForProjects(3);
+
+    const ids = projects.map((p) => p.repository.projectId);
+    expect(new Set(ids).size).toBe(ids.length);
+
+    const alpha = projects.find((p) => p.repository.name === 'Alpha');
+    const beta = projects.find((p) => p.repository.name === 'beta');
+    expect(alpha?.git.head).not.toBe(beta?.git.head);
+    expect(alpha?.git.branch).not.toBe(beta?.git.branch);
+    expect(beta?.current.slice).toBe('BETA-1');
+    expect(alpha?.current.slice).toBeNull();
+  });
+});
+
 describe('projects over SSE', () => {
   it('pushes project state to an attached browser without a request', async () => {
     await start();

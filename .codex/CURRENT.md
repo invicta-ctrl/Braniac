@@ -1,9 +1,9 @@
 # Braniac Current Work Pointer
 
-**State:** BR-001 ACCEPTED — S1 AUTHORIZED
+**State:** BR-001-S1 COMPLETE — AWAITING OWNER DIRECTION FOR S2
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
 **Active specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED 2026-08-27)
-**Active slice:** `BR-001-S1 — Registry source and project selector` (IN PROGRESS)
+**Active slice:** `BR-001-S1 — Registry source and project selector` (COMPLETE)
 **Working branch:** `feature/br-001-astral-multirepo-registry`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
 **Baseline:** `241e44483b01d15c1365e290f313703333db341b` — pushed BR-000A closure tip
@@ -334,8 +334,70 @@ any remote-control work, without accepted authority naming the slice.
 
 ## Next action
 
-Implement `BR-001-S1` against the accepted specification. Do not begin later
-BR-001 slices or any excluded phase without an updated pointer.
+None authorized. `BR-001-S1` is complete. The accepted specification's second
+slice — the remaining degraded repository shapes (no Git, no pointer, detached
+HEAD, no upstream) and the two-repository isolation exit gate — requires the
+pointer to name it before work begins.
+
+## Completed: BR-001-S1 — Registry source and project selector
+
+Braniac now knows which projects exist independently of what any one runtime can
+currently reach.
+
+### Delivered
+
+- `RegistrySource` — a named, replaceable provider of known projects, with an
+  interim configuration-backed implementation that reports
+  `authoritative: false`. Swapping in Context Vault later means implementing
+  another source and changing which one is wired in; nothing downstream changes.
+- **Reconciliation** above the adapter, so the adapter stays "what a source can
+  read" and the registry stays "what we know exists". A registered project no
+  source can read is listed as `registered` / unreachable with every live field
+  null — not dropped, and not fabricated.
+- **Provenance** on every project: `registered`, `discovered`, or `both`, plus
+  `reachable` kept separate from Git state, because a repository can be perfectly
+  healthy and simply out of reach.
+- **Project selector** on Projects — a native select, persisted per browser,
+  which focuses the list and carries the exact target identity. It grants
+  nothing: selection is a view concern, and the detail panel says so.
+- Registry labels override directory basenames; identity remains a hash of the
+  normalized root, so labels never become keys.
+
+### Live evidence
+
+The registry was configured with the two real repositories and exercised against
+both a reachable and an unreachable source.
+
+| Source state | Braniac | Astral Bridge |
+| --- | --- | --- |
+| Astral unreachable | `registered` / unreachable / `offline`, branch `—` | `registered` / unreachable / `offline`, branch `—` |
+| Astral reachable | `both` / reachable / `live`, `feature/br-001-astral-multirepo-registry` @ `8008fd8`, dirty 15 | `both` / reachable / `live`, `feature/ab-002-chatgpt-control-surface` @ `c04e56a`, dirty 4, slice `AB-002.3 → AB-002.8` |
+
+Project identity was stable across both states and matches the ids observed in
+BR-000A-S2 (`prj_47559d093a846f92`, `prj_0cbf7d870d7402b8`), confirming identity
+does not depend on the source. Machine telemetry stayed 10/10 live throughout,
+and the runtime stayed `healthy` in both states.
+
+### Verification (BR-001-S1)
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test` | pass — 241 tests, 14 files (was 223) |
+| `npm run build` | pass |
+| `npx playwright test` | pass — 58 passed, 2 skipped (mobile-only tests skipped in the desktop project) |
+| Registry reconciliation | pass — 14 unit tests covering provenance, identity, duplicate roots, isolation, and a throwing source |
+| Registry through the API | pass — 4 integration tests including source-offline listing and per-project isolation |
+| Selector in a real browser | pass — focuses the list, survives reload, shows target identity, exposes no mutating control |
+| Registered-but-unreachable in a browser | pass — listed, labelled, branch renders `—` |
+| BR-000A regression | pass — every prior test and degraded path still passes |
+
+### Residual
+
+The interim registry is local configuration and is labelled non-authoritative in
+both the contract and the UI. Context Vault remains a later phase; BR-001-S1 does
+not depend on it.
 
 ## Remote baseline
 

@@ -41,6 +41,9 @@ function project(patch: {
       recoveryState: null,
     },
     status: patch.status ?? 'idle',
+    origin: 'discovered',
+    reachable: (patch.status ?? 'idle') !== 'offline',
+    registry: null,
     selected: false,
     note: null,
     source: {

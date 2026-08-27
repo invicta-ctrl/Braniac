@@ -169,6 +169,38 @@ export interface SystemSnapshot {
   processes: ProcessSnapshot;
 }
 
+/**
+ * Where Braniac learned about a project.
+ *
+ * `registered` means a registry source names it; `discovered` means a project
+ * source can currently read it. The distinction is what lets a registered
+ * repository stay visible while it is unreachable, instead of silently
+ * vanishing from the list.
+ */
+export type ProjectOrigin = 'registered' | 'discovered' | 'both';
+
+/** One project as a registry source names it, before any live read. */
+export interface RegistryEntry {
+  /** Same identity basis as a discovered project: a hash of the root. */
+  projectId: string;
+  /** Absolute workspace root. */
+  root: string;
+  /** Operator-facing name from the registry, when it provides one. */
+  label: string | null;
+}
+
+/**
+ * Attribution for the registry that named a project.
+ *
+ * `authoritative` is false for interim sources. Braniac must not present a
+ * non-authoritative list as governance, and the UI says which it is.
+ */
+export interface RegistryAttribution {
+  sourceId: string;
+  label: string;
+  authoritative: boolean;
+}
+
 /** Identity of a repository/worktree as Braniac knows it. */
 export interface RepositoryRef {
   /**
@@ -180,9 +212,18 @@ export interface RepositoryRef {
   projectId: string;
   /** Adapter-native workspace handle, when the source provides one. */
   workspaceId: string | null;
-  /** Basename of the workspace root. */
+  /** Registry label when one exists, otherwise the basename of the root. */
   name: string;
-  /** Absolute workspace root. A future remote profile would omit this. */
+  /**
+   * Absolute workspace root — this *is* the worktree identity.
+   *
+   * A linked worktree has its own root, so two worktrees of one repository are
+   * already distinct projects. Braniac does not claim to know which worktrees
+   * belong to the same repository: no source it reads reports that, and
+   * inventing the linkage would be fabricating structure.
+   *
+   * A future remote profile would omit this field.
+   */
   root: string | null;
   /** Shortened root for display, e.g. `…/Codex/Astral-Bridge`. */
   rootDisplay: string | null;
@@ -224,6 +265,17 @@ export interface ProjectState {
   git: GitState;
   current: ProjectCurrent;
   status: ProjectStatus;
+  /** How Braniac knows about this project. */
+  origin: ProjectOrigin;
+  /**
+   * Whether a project source could actually read it on the last attempt.
+   *
+   * Deliberately separate from Git state: a repository can be perfectly healthy
+   * and simply out of reach of the runtime Braniac is talking to.
+   */
+  reachable: boolean;
+  /** The registry that named it, when one did. */
+  registry: RegistryAttribution | null;
   /**
    * True for the source's primary/default workspace.
    *
