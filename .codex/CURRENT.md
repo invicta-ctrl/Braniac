@@ -1,15 +1,16 @@
 # Braniac Current Work Pointer
 
-**State:** BR-000B ACCEPTED — DEFERRED; BR-002 specification adoption is next
+**State:** BR-002 ACCEPTED — BR-002-S1 is the active planning scope
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
-**Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
 **Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
-**Active slice:** none — BR-002 specification adoption is the next authorized step
-**Working branch:** `feature/br-000b-cognee-power-modes`
-**Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
-**Working tree:** documentation-only BR-000B deferral record
-**Verification:** PASS — prerequisite reconciled read-only; no Cognee/Ollama mutation
+**Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
+**Active specification:** `docs/specs/BR-002_STATE_AGGREGATOR_EVENT_CONTRACT.md` (ACCEPTED)
+**Active slice:** `BR-002-S1` — Versioned State Envelope + Adapter Health Contract
+**Working branch:** `feature/br-002-state-event-contract`
+**Repository baseline:** `ad65313316a08339706b11e438a3885f2172019c` — documentation-only BR-000B deferral descendant
+**Product baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
+**Working tree:** documentation-only BR-002 specification adoption
+**Verification:** PASS — specification and pointer agree; documentation-only diff; diff check clean
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
@@ -18,6 +19,8 @@
 | `BR-000A-S1R` — Baseline stabilization and closure | COMPLETE |
 | `BR-000A-S2` — Astral + Multi-Repository Real State | COMPLETE |
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
+| `BR-000B` — Cognee Power Modes | ACCEPTED — DEFERRED; NOT BLOCKING |
+| `BR-002-S1` — Versioned State Envelope + Adapter Health Contract | ACCEPTED — ACTIVE; IMPLEMENTATION NOT STARTED |
 
 **Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
 
@@ -37,8 +40,26 @@ scheduler state was mutated, and shared Ollama/model-router state was left
 untouched.
 
 The accepted specification and branch are preserved for later resumption.
-The next authorized action is to adopt BR-002 without starting BR-002 product
-implementation.
+BR-002 is now accepted independently; BR-000B remains deferred and non-blocking.
+
+## Accepted: BR-002 — State Aggregator + Unified Event Contract Consolidation
+
+**Specification:** `docs/specs/BR-002_STATE_AGGREGATOR_EVENT_CONTRACT.md`
+**Status:** ACCEPTED
+**Baseline:** `ad65313316a08339706b11e438a3885f2172019c`
+**Branch:** `feature/br-002-state-event-contract`
+**Active slice:** `BR-002-S1` — Versioned State Envelope + Adapter Health Contract
+**Current step:** specification adopted; implementation not started
+**Verification status:** PASS — specification and pointer agree; documentation-only diff; diff check clean
+**Next action:** begin BR-002-S1 implementation in a new owner-authorized execution session
+
+The specification distinguishes already-verified BR-000A/BR-001 behavior from
+new BR-002 work, preserves REST/SSE/frontend and multi-repository behavior,
+formalizes version, health, freshness, boundedness, provider isolation, and
+event semantics, and names only BR-002-S1 as active. BR-002-S2 through S4 remain
+directional and are not active authority.
+
+**Implementation started:** NO
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
