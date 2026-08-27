@@ -1,15 +1,16 @@
 # BR-001 — Astral Integration + Multi-Repository Registry
 
-**Status:** PROPOSED — awaiting owner acceptance
+**Status:** ACCEPTED
 **Proposed:** 2026-08-27
+**Accepted:** 2026-08-27 (owner authorization)
 **Project:** Braniac
 **Target repository:** `https://github.com/invicta-ctrl/Braniac`
 **Primary local root:** `D:\Documents\Braniac`
-**Baseline:** `c02e9927b6c7e13620274bbd2e913a275b3c2ae5` — the BR-000A closure commit on `feature/br-000-private-alpha`
+**Baseline:** `241e44483b01d15c1365e290f313703333db341b` — the pushed BR-000A closure tip of `feature/br-000-private-alpha` (product closure landed at `c02e992`; the remainder is closure documentation)
 
-> This specification is **not accepted**. No BR-001 product implementation is
-> authorized until the owner accepts it. It exists so that acceptance is a
-> single decision against a precise scope rather than an open-ended request.
+> Accepted by the owner on 2026-08-27. Implementation is authorized for the
+> first slice named below and no further; later slices require the pointer to
+> name them.
 
 ## Relationship to BR-000A
 
@@ -198,9 +199,9 @@ At least two distinct repositories displayed correctly with:
 
 …and no cross-project state leakage.
 
-## Proposed first slice
+## First slice — AUTHORIZED
 
-Not to begin before acceptance. The smallest vertical slice that proves the
+The smallest vertical slice that proves the
 registry concept end to end:
 
 **BR-001-S1 — Registry source and project selector**
@@ -225,6 +226,11 @@ Context Vault, or exceeding this specification's scope.
 
 ## Acceptance
 
-This specification requires explicit owner acceptance. On acceptance, set
-`**Status:** ACCEPTED` with the acceptance date, record the authorized branch
-and baseline in `.codex/CURRENT.md`, and begin only the first slice named above.
+Accepted by the owner on 2026-08-27.
+
+| Item | Value |
+| --- | --- |
+| Authorized branch | `feature/br-001-astral-multirepo-registry` |
+| Baseline | `241e44483b01d15c1365e290f313703333db341b` (BR-000A closure tip, pushed) |
+| Authorized work | `BR-001-S1 — Registry source and project selector` only |
+| Later slices | require an updated pointer naming them |

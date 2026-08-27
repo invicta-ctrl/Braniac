@@ -1,15 +1,15 @@
 # Braniac Current Work Pointer
 
-**State:** BR-000A COMPLETE — AWAITING OWNER DIRECTION
-**Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, closed)
-**Proposed next specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (PROPOSED — not accepted)
-**Active slice:** `BR-000A — Private Functional Alpha` (S1, S1R, S2, S3 closed — alpha criteria met; later Braniac phases outstanding)
-**Working branch:** `feature/br-000-private-alpha`
+**State:** BR-001 ACCEPTED — S1 AUTHORIZED
+**Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
+**Active specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED 2026-08-27)
+**Active slice:** `BR-001-S1 — Registry source and project selector` (IN PROGRESS)
+**Working branch:** `feature/br-001-astral-multirepo-registry`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Current HEAD:** `c02e992` — BR-000A closure; this pointer/spec commit follows it
+**Baseline:** `241e44483b01d15c1365e290f313703333db341b` — pushed BR-000A closure tip
 **Working tree:** CLEAN
 **Verification:** GREEN
-**Next slice:** none authorized — `BR-001` is PROPOSED and requires owner acceptance
+**Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
 | --- | --- |
@@ -309,6 +309,33 @@ any remote-control work, without accepted authority naming the slice.
 | no active S1 regression | yes |
 | pointer names S2 | yes |
 
+
+## BR-001 bootstrap
+
+| Item | Value |
+| --- | --- |
+| Accepted specification | `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` |
+| Baseline SHA | `241e44483b01d15c1365e290f313703333db341b` |
+| Branch | `feature/br-001-astral-multirepo-registry` |
+| Worktree | `D:\Documents\Braniac` — branched in place; the accepted workflow does not call for a second worktree, and one writer avoids ambiguity |
+| Active writer | one |
+| Authorized work | `BR-001-S1` only |
+| BR-000A closure branch | `feature/br-000-private-alpha` @ `241e444` — frozen and pushed; not repurposed |
+
+### BR-001-S1 — Registry source and project selector
+
+1. `RegistrySource` with an interim configuration-backed provider, explicitly
+   non-authoritative and replaceable by Context Vault;
+2. reconcile registered projects against Astral's reachable roots so a
+   registered-but-unreachable project is listed and labelled, not omitted;
+3. a project selector on Projects, persisted client-side, carrying exact target
+   identity and implying no write;
+4. prove the Astral-offline path still lists registered projects.
+
+## Next action
+
+Implement `BR-001-S1` against the accepted specification. Do not begin later
+BR-001 slices or any excluded phase without an updated pointer.
 
 ## Remote baseline
 
