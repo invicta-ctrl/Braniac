@@ -1,12 +1,13 @@
 # Braniac Current Work Pointer
 
-**State:** BR-001 COMPLETE — AWAITING OWNER DIRECTION
+**State:** BR-000B BLOCKED — owner decision required
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
-**Active specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED 2026-08-27)
-**Active slice:** `BR-001-S2 — Repository shapes and isolation gate` (COMPLETE)
-**Working branch:** `feature/br-001-astral-multirepo-registry`
+**Active specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED scope — implementation blocked)
+**Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
+**Active slice:** none — `BR-000B` cannot begin until its precondition is met
+**Working branch:** `feature/br-000b-cognee-power-modes`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Baseline:** `241e44483b01d15c1365e290f313703333db341b` — pushed BR-000A closure tip
+**Baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
 **Working tree:** CLEAN
 **Verification:** GREEN
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
@@ -332,10 +333,6 @@ any remote-control work, without accepted authority naming the slice.
    identity and implying no write;
 4. prove the Astral-offline path still lists registered projects.
 
-## Next action
-
-None authorized under BR-001 — it is closed. Any further work requires an
-accepted specification naming the next phase.
 
 ## Completed: BR-001-S1 — Registry source and project selector
 
@@ -503,6 +500,51 @@ No shared distinguishing value; every id a `prj_` root hash; `POST` rejected
 | Remaining BR-001 blockers | **none** |
 
 The branch is frozen at closure. Do not begin BR-002.
+
+## BR-000B — bootstrapped, implementation BLOCKED
+
+The owner authorized the BR-000B scope. The specification is recorded at
+`docs/specs/BR-000B_COGNEE_POWER_MODES.md` and this branch was created from the
+BR-001 closure tip. **No product code was written**, because the behaviour the
+specification defines has no substrate on this machine.
+
+### Blocking precondition, captured read-only
+
+| Probe | Result |
+| --- | --- |
+| Ollama `/api/tags` | **0 models installed** |
+| Ollama `/api/ps` | **0 models loaded** |
+| `llama*` processes | none running |
+| Cognee `service-state.json` | `state: "failed"`, `server_pid: 0` |
+| Cognee recorded error | `Ollama is unavailable or model 'qwen2.5:3b-instruct' is missing` |
+| Cognee server `127.0.0.1:8011` | not listening |
+| `Cognee Local Memory Health` task | Running, ~5 min, `-Repair -ForceDeepHealth` |
+| `Cognee Local Memory Server` task | Ready, logon trigger |
+
+Cognee declares `qwen2.5:3b-instruct` via Ollama in `server.env` and
+`config.json`. That model is absent, so Cognee has been failing its own repair
+loop every five minutes.
+
+AUTO wakes *the required model* — there is none. ON keeps it warm — there is
+none. OFF releases Cognee-owned model usage — Cognee consumes none, it is
+already down. The accepted real-machine verification steps are therefore
+unperformable, and this specification does not permit substituting fixtures for
+them. The shared-Ollama safety analysis also has no subject, since no model is
+loaded by anyone.
+
+Installing the model is a different task — repairing Cognee rather than
+orchestrating its power — and mutates the machine beyond the authorized scope.
+
+### Owner decision required
+
+1. Provision `qwen2.5:3b-instruct` (~2 GB) and authorize implementation; or
+2. change the declared model and re-point Cognee's configuration; or
+3. defer BR-000B.
+
+## Next action
+
+None. Await the owner decision above. Do not begin BR-000B product code, BR-002,
+or full BR-007 Cognee integration.
 
 ## Remote baseline
 
