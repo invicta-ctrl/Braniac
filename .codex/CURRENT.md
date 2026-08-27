@@ -1,14 +1,15 @@
 # Braniac Current Work Pointer
 
 **State:** BR-000A COMPLETE — AWAITING OWNER DIRECTION
-**Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md`
+**Active specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, closed)
+**Proposed next specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (PROPOSED — not accepted)
 **Active slice:** `BR-000A — Private Functional Alpha` (S1, S1R, S2, S3 closed — alpha criteria met; later Braniac phases outstanding)
 **Working branch:** `feature/br-000-private-alpha`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
-**Current HEAD:** `7586148` — end of the `BR-000A-S3` commit range `af011e1..7586148`
+**Current HEAD:** `c02e992` — BR-000A closure; this pointer/spec commit follows it
 **Working tree:** CLEAN
 **Verification:** GREEN
-**Next slice:** none authorized — `BR-000A` alpha criteria are met; the next slice requires owner direction
+**Next slice:** none authorized — `BR-001` is PROPOSED and requires owner acceptance
 
 | Slice | Status |
 | --- | --- |
@@ -308,14 +309,46 @@ any remote-control work, without accepted authority naming the slice.
 | no active S1 regression | yes |
 | pointer names S2 | yes |
 
-`BR-000A` as a whole remains IN PROGRESS: the accepted private-alpha specification still requires Projects, the Activity view, and the Astral/optional adapters.
 
-Integrate the currently available Astral Bridge surface in a read/reference capacity and add real repository/project state (identity, branch, HEAD, dirty state, current pointer where supported), reusing the adapter, freshness, attention, and activity layers established here. Do not weaken Astral authorization, and keep cross-repository access read-only.
+## Remote baseline
+
+| Item | Value |
+| --- | --- |
+| Remote | `origin` → `https://github.com/invicta-ctrl/Braniac.git` |
+| Branch | `feature/br-000-private-alpha` |
+| Push | first non-force push, owner-authorized |
+| Integration to `main` | not performed, not authorized |
+
+The exact pushed SHA and local/upstream/remote parity are recorded in the
+closure report for the push session.
+
+## BR-000A closure state
+
+| Item | State |
+| --- | --- |
+| BR-000A | **COMPLETE** |
+| BR-000A-S3 | **COMPLETE** |
+| Accepted verification items with direct evidence | 16 of 16 |
+| Degraded paths | closed and proven in a real browser |
+| Private alpha | **safe to dogfood** |
+| Remaining BR-000A blockers | **none** |
+| Unknown/concurrent work discarded | none |
+
+Everything the accepted specification requires of the alpha is delivered:
+Overview, Projects, Machine, Activity, and Settings; the real system adapter;
+the Astral adapter with multi-repository state; centralized attention;
+a bounded activity stream; SSE live updates; and the Windows-first lifecycle.
 
 ## Next action
 
-Read `AGENTS.md`, this pointer, and the active specification; verify the actual Astral Bridge interface rather than assuming one; then implement S2 as a bounded vertical slice with the same verification discipline.
+None authorized. `BR-000A` is closed and pushed. The roadmap candidate for the
+next phase is `BR-001 — Astral Integration + Multi-Repository Registry`, whose
+proposed specification is `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md`.
+That specification is **PROPOSED, not accepted**: no BR-001 product
+implementation is authorized until the owner accepts it.
 
 ## Handoff note
 
-Optional adapter unavailability is a degraded state, not a project-wide blocker. Preserve the working baseline: BR-000A-S1 is verified and runnable, and no S2 work may leave it unable to start.
+Optional adapter unavailability is a degraded state, not a project-wide blocker.
+Preserve the working baseline: the alpha is verified, runnable, and remotely
+durable, and no later work may leave it unable to start.
