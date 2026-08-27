@@ -293,6 +293,11 @@ export class AstralAdapter {
 
   private detail(): string | null {
     if (!this.options.enabled) return 'Disabled in configuration';
+    if (this.lastAttemptAt === null) {
+      // Between startup and the first completed sweep nothing is known yet.
+      // Claiming the runtime is absent here would assert something untested.
+      return `Contacting ${this.options.config.endpoint}…`;
+    }
     if (!this.reachable) {
       // An Astral that answers but rejects the request is a different problem
       // from one that is not running, and needs a different fix.

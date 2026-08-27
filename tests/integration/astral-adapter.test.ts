@@ -213,6 +213,20 @@ describe('degraded and offline Astral', () => {
     expect(adapter.health(sweptAt + 5000).status).toBe('degraded');
   });
 
+  it('does not claim the runtime is absent before the first sweep', async () => {
+    // Regression: a freshly started Braniac reported "No Astral runtime at
+    // <endpoint>" before it had contacted anything.
+    const adapter = makeAdapter();
+    const health = adapter.health(Date.now());
+
+    expect(health.detail).toContain('Contacting');
+    expect(health.detail).not.toContain('No Astral runtime');
+    expect(health.lastError).toBeNull();
+
+    await adapter.refresh();
+    expect(adapter.health(Date.now()).detail).not.toContain('Contacting');
+  });
+
   it('reports nothing at all when disabled', async () => {
     const adapter = new AstralAdapter({
       enabled: false,
