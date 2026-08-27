@@ -1,9 +1,9 @@
 # Braniac Current Work Pointer
 
-**State:** BR-001-S1 COMPLETE — AWAITING OWNER DIRECTION FOR S2
+**State:** BR-001 COMPLETE — AWAITING OWNER DIRECTION
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
 **Active specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED 2026-08-27)
-**Active slice:** `BR-001-S1 — Registry source and project selector` (COMPLETE)
+**Active slice:** `BR-001-S2 — Repository shapes and isolation gate` (COMPLETE)
 **Working branch:** `feature/br-001-astral-multirepo-registry`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
 **Baseline:** `241e44483b01d15c1365e290f313703333db341b` — pushed BR-000A closure tip
@@ -334,10 +334,8 @@ any remote-control work, without accepted authority naming the slice.
 
 ## Next action
 
-None authorized. `BR-001-S1` is complete. The accepted specification's second
-slice — the remaining degraded repository shapes (no Git, no pointer, detached
-HEAD, no upstream) and the two-repository isolation exit gate — requires the
-pointer to name it before work begins.
+None authorized under BR-001 — it is closed. Any further work requires an
+accepted specification naming the next phase.
 
 ## Completed: BR-001-S1 — Registry source and project selector
 
@@ -398,6 +396,113 @@ and the runtime stayed `healthy` in both states.
 The interim registry is local configuration and is labelled non-authoritative in
 both the contract and the UI. Context Vault remains a later phase; BR-001-S1 does
 not depend on it.
+
+## Completed: BR-001-S2 — Repository shapes, credential binding, and closure
+
+### Astral credential binding (repaired)
+
+The adapter was offline because the token had **no durable source on this
+machine**: absent from the Process, User, and Machine environment scopes, and
+Astral deliberately never persists one, so the live runtime's credential existed
+only inside a launcher environment that had already exited.
+
+The lifecycle now reads the token from a protected file *outside* the working
+tree and injects it into the runtime's own environment for that process alone.
+
+| Property | Result |
+| --- | --- |
+| Path in configuration | yes — untracked local config |
+| Value in configuration, Git, API, UI, logs, or command line | **never** |
+| Value as a persistent environment variable | **never** |
+| Token file inside the repository | refused outright, not trusted to `.gitignore` |
+| `doctor` reporting | status and reason only |
+
+Acceptance (§7), all passing: unauthenticated Astral request rejected (401);
+authenticated health 200; Braniac holds the binding; `/api/config` exposes a
+boolean only; and the token appears in **none** of `/api/state`,
+`/api/projects`, `/api/config`, `/api/health`, `/api/system`, the log file, or
+`config/local.json`. Both repositories moved `registered`/unreachable →
+`both`/reachable/live with **unchanged project ids**.
+
+### Adapter versus repository wording (§8)
+
+"Astral Bridge offline" and "Astral Bridge disconnected" described two different
+layers in nearly identical words, and "Braniac disconnected" read as though the
+runtime itself had dropped. Attention now distinguishes them:
+
+```text
+Astral Bridge adapter offline      (the adapter)
+Alpha repository unreachable       (a repository)
+```
+
+Both truthful states are still reported independently; only the wording changed.
+
+### Remaining repository shapes
+
+| Shape | Reported |
+| --- | --- |
+| No Git repository | branch, HEAD, dirty, changed files all unavailable — **not** "clean" |
+| No current pointer | specification, slice, step, next action all unavailable |
+| Detached HEAD | `detached: true` with the exact HEAD and **no invented branch** |
+| No upstream | upstream, ahead, behind all unavailable — **never** `0 / 0` |
+
+Two defects were found and fixed while proving these:
+
+1. **A directory with no Git reported `dirty: false`** — "clean" — because a
+   change summary saying `changed: false` was treated as evidence. Cleanliness
+   now requires positive evidence: without porcelain only an explicit
+   `changed: true` is trusted, and anything else is unknown.
+2. **A detached HEAD had nowhere to be reported.** `GitState` now carries
+   `detached` explicitly, because "no branch" and "branch unknown" are
+   different facts.
+
+### Two-repository isolation exit gate (real repositories)
+
+| Field | Braniac | Astral Bridge |
+| --- | --- | --- |
+| projectId | `prj_47559d093a846f92` | `prj_0cbf7d870d7402b8` |
+| root / worktree | `D:\Documents\Braniac` | `D:\Documents\Codex\Astral-Bridge` |
+| branch | `feature/br-001-astral-multirepo-registry` | `feature/ab-002-chatgpt-control-surface` |
+| HEAD | `c5d2c75…` | `c04e56a…` |
+| dirty | 16 files | 4 files |
+| upstream | `origin/feature/br-001-…` | `origin/feature/ab-002-…` |
+| slice | none recorded | `AB-002.3 → AB-002.8` |
+| provenance / reachable / freshness | `both` / true / `live` | `both` / true / `live` |
+
+No shared distinguishing value; every id a `prj_` root hash; `POST` rejected
+`405` on every route — no write path exists.
+
+### Verification (BR-001-S2)
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test` | pass — 250 tests, 15 files (was 241) |
+| `npm run build` | pass |
+| `npx playwright test` | pass — 62 passed, 2 skipped (mobile-only in the desktop project) |
+| `npm run doctor` | pass — 0 failures, 0 warnings |
+| Astral authenticated path | pass |
+| Astral offline / registered-unreachable | pass |
+| Repository shapes (no Git, no pointer, detached, no upstream) | pass |
+| Per-repository failure isolation | pass |
+| Stale labelling | pass |
+| Selector reload persistence | pass |
+| Two-repository isolation | pass |
+| Secret safety | pass — token absent from every surface |
+| BR-000A regression | pass |
+
+## BR-001 closure
+
+| Item | State |
+| --- | --- |
+| BR-001-S1 | COMPLETE |
+| BR-001-S2 | COMPLETE |
+| BR-001 | **COMPLETE** |
+| Exit gate | met with two real repositories |
+| Remaining BR-001 blockers | **none** |
+
+The branch is frozen at closure. Do not begin BR-002.
 
 ## Remote baseline
 
