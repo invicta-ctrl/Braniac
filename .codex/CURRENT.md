@@ -1,16 +1,16 @@
 # Braniac Current Work Pointer
 
-**State:** BR-002 ACCEPTED — BR-002-S2 ACTIVE; implementation IN PROGRESS
+**State:** BR-002 ACCEPTED — BR-002-S2 COMPLETE; implementation VERIFIED
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
 **Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
 **Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
 **Active specification:** `docs/specs/BR-002_STATE_AGGREGATOR_EVENT_CONTRACT.md` (ACCEPTED)
-**Active slice:** `BR-002-S2` — Unified Event Envelope + Deduplication
+**Active slice:** none — `BR-002-S2` is closed; later slices require new owner authorization
 **Working branch:** `feature/br-002-state-event-contract`
 **Repository baseline:** `ad65313316a08339706b11e438a3885f2172019c` — documentation-only BR-000B deferral descendant
 **Product baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
-**Working tree:** BR-002-S2 implementation from verified S1 closure `f76b078a3de3ed8b1b25d33c3fb79a207ea4984f`
-**Verification:** PENDING — S2 implementation and closure gates not yet run
+**Working tree:** BR-002-S2 implementation and durable closure
+**Verification:** PASS — full S2 static, unit/integration, build, browser, lifecycle, contract, dedupe, boundedness, and degraded-path gates
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
@@ -21,22 +21,59 @@
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
 | `BR-000B` — Cognee Power Modes | ACCEPTED — DEFERRED; NOT BLOCKING |
 | `BR-002-S1` — Versioned State Envelope + Adapter Health Contract | COMPLETE — VERIFIED |
-| `BR-002-S2` — Unified Event Envelope + Deduplication | ACTIVE — IMPLEMENTATION IN PROGRESS |
+| `BR-002-S2` — Unified Event Envelope + Deduplication | COMPLETE — VERIFIED |
 
-**Slice commits:** `3291e96` (BR-002-S1 implementation), `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
+**Slice commits:** `696903a` (BR-002-S2 implementation), `3291e96` (BR-002-S1 implementation), `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
 
-## Active: BR-002-S2 — Unified Event Envelope + Deduplication
+## Completed: BR-002-S2 — Unified Event Envelope + Deduplication
 
 **Owner authorization:** verified in the owner-started Codex Desktop session on 2026-08-28
 **Starting baseline:** `f76b078a3de3ed8b1b25d33c3fb79a207ea4984f`
-**Status:** IMPLEMENTATION IN PROGRESS
-**Current step:** migrate the bounded activity path to the versioned unified event envelope
-**Next action:** implement, verify, close, commit, push, and stop before BR-002-S3
+**Implementation commit:** `696903a1fc4f1eaaeef527ab6353e324e538c6df`
+**Status:** COMPLETE
+**Event schema version:** `1.0.0` (independent of state contract `1.0.0`)
+**Current step:** BR-002-S2 closed
+**Next action:** await owner authorization or activation of a later BR-002 slice
 
-Authorized scope is limited to the accepted S2 event-envelope and
-deduplication boundary. Existing activity display, REST state, SSE activity,
-provider isolation, local-first operation, bounded retention, and degraded
-behavior must remain intact. BR-002-S3 and BR-002-S4 are not active.
+Delivered:
+
+- one validated `BraniacEventEnvelope` contract with every accepted semantic field;
+- independent event schema versioning and truthful malformed/unsupported rejection;
+- bounded, JSON-safe payload normalization with sensitive-field redaction;
+- centralized transition deduplication with bounded LRU state;
+- duplicate suppression across repeated observations and reconnect/retry paths;
+- recovery followed by a later failure preserved as a new transition episode;
+- runtime, adapter, project, attention, and stream producers migrated behind the envelope;
+- additive `events` state collection plus versioned SSE `event` frames;
+- unchanged state contract `1.0.0`, `activity` projection, and activity display;
+- no sample-event retention, provider expansion, UI redesign, or later-slice work.
+
+Verification against the implementation commit source:
+
+| Gate | Result |
+| --- | --- |
+| `npm run typecheck` | pass |
+| `npm run lint` | pass |
+| `npm test -- --reporter=dot` | pass — 269 tests, 17 files |
+| `npm run build` | pass — server and client production builds |
+| `npx playwright test --reporter=line` | pass — 62 passed, 2 expected project skips |
+| Focused event/API/SSE/project run | pass — 81 tests, 6 files |
+| Event compatibility | pass — accepted version, unsupported version, malformed fields, category/type agreement, additive payload fields |
+| Deduplication | pass — repeated state suppressed, recovery emitted, later failure emitted, sample retention rejected |
+| Boundedness and redaction | pass — payload dimensions/bytes, dedupe map, retention, SSE resources, and sensitive fields |
+| REST and SSE migration | pass — matching activity/event identities and validated event frames with compatibility frames preserved |
+| Degraded/offline and multi-repository isolation | pass — optional outage remains capability-local; project recovery does not storm |
+| Provider isolation and credential scan | pass — no client provider-native coupling or high-confidence staged credential match |
+| `git diff --cached --check` and complete staged diff review | pass |
+| stop/start/status and `npm run doctor` | pass — healthy on loopback; 0 failures, expected Astral warnings |
+
+Current-machine limitation: Astral's configured credential file remains
+absent, so the live adapter is offline. The unchanged simulated two-repository
+integration path passed isolation, outage, recovery, deduplication, and SSE
+regressions. No Astral configuration, credential, repository, or provider state
+was changed.
+
+`BR-002-S3` and `BR-002-S4` are not active and were not started.
 
 ## Completed: BR-002-S1 — Versioned State Envelope + Adapter Health Contract
 
