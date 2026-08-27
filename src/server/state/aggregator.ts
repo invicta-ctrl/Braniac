@@ -320,10 +320,11 @@ export class StateAggregator {
   getState(): BraniacState {
     const now = this.now();
     const snapshot = this.system.buildSnapshot(now);
+    const runtime = this.runtimeHealth(now);
     return {
-      contractVersion: CONTRACT_VERSION,
+      contractVersion: runtime.contractVersion,
       generatedAt: new Date(now).toISOString(),
-      runtime: this.runtimeHealth(now),
+      runtime,
       system: snapshot,
       // Rebuilt on read so freshness ages between sweeps rather than looking
       // live until the next one lands.
@@ -358,7 +359,7 @@ export class StateAggregator {
     return {
       status: runtime.status,
       version: this.version,
-      contractVersion: CONTRACT_VERSION,
+      contractVersion: runtime.contractVersion,
       uptimeSeconds: runtime.uptimeSeconds,
       pid: process.pid,
       startedAt: runtime.startedAt,

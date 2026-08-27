@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
+import { decodeBraniacState } from '../../shared/state-contract.js';
 import type { BraniacState } from '../../shared/types/core.js';
 
 /**
@@ -29,6 +30,8 @@ export interface BraniacStream {
   disconnectedSince: number | null;
   /** How many times the browser has re-established the stream. */
   reconnectCount: number;
+  /** Rejected normalized frame; last-known-good state remains visible. */
+  contractError: string | null;
 }
 
 export function useBraniacStream(endpoint = '/api/events'): BraniacStream {
@@ -37,6 +40,7 @@ export function useBraniacStream(endpoint = '/api/events'): BraniacStream {
   const [lastFrameAt, setLastFrameAt] = useState<number | null>(null);
   const [disconnectedSince, setDisconnectedSince] = useState<number | null>(null);
   const [reconnectCount, setReconnectCount] = useState(0);
+  const [contractError, setContractError] = useState<string | null>(null);
   // Bumping this tears down the current EventSource and opens a fresh one.
   const [generation, setGeneration] = useState(0);
   const hasConnectedRef = useRef(false);
@@ -49,14 +53,20 @@ export function useBraniacStream(endpoint = '/api/events'): BraniacStream {
     const source = new EventSource(endpoint);
 
     const handleState = (event: MessageEvent<string>) => {
-      let parsed: BraniacState;
+      let raw: unknown;
       try {
-        parsed = JSON.parse(event.data) as BraniacState;
+        raw = JSON.parse(event.data) as unknown;
       } catch {
-        // A malformed frame must not tear down the stream; the next sample
-        // supersedes it anyway.
+        setContractError('Malformed state frame rejected. Last-known-good state is preserved.');
         return;
       }
+      const decoded = decodeBraniacState(raw);
+      if (!decoded.ok) {
+        setContractError(`${decoded.message} Last-known-good state is preserved.`);
+        return;
+      }
+      const parsed = decoded.value;
+      setContractError(null);
       setState(parsed);
 
       const now = Date.now();
@@ -121,7 +131,7 @@ export function useBraniacStream(endpoint = '/api/events'): BraniacStream {
     };
   }, [endpoint, generation]);
 
-  return { state, status, lastFrameAt, disconnectedSince, reconnectCount };
+  return { state, status, lastFrameAt, disconnectedSince, reconnectCount, contractError };
 }
 
 /** One-shot fetch used by screens that need config rather than live telemetry. */

@@ -33,8 +33,25 @@ export const FRESHNESS_STATES: readonly FreshnessState[] = [
   'disabled',
 ];
 
-/** Aggregate operational status of an adapter. */
-export type AdapterStatus = 'healthy' | 'degraded' | 'offline' | 'disabled' | 'unconfigured';
+/** Stable externally meaningful adapter outcomes. */
+export const STABLE_ADAPTER_STATUSES = ['healthy', 'degraded', 'offline', 'disabled'] as const;
+
+export type StableAdapterStatus = (typeof STABLE_ADAPTER_STATUSES)[number];
+
+/**
+ * Aggregate operational status of an adapter.
+ *
+ * `unconfigured` is the retained 1.0.0 compatibility transition for an enabled
+ * adapter that has not made a first attempt or has no implementation yet. It is
+ * never a successful or failed outcome and is valid only with `unknown`
+ * freshness. New operational outcomes must use `StableAdapterStatus`.
+ */
+export type AdapterStatus = StableAdapterStatus | 'unconfigured';
+
+export const ADAPTER_STATUSES: readonly AdapterStatus[] = [
+  ...STABLE_ADAPTER_STATUSES,
+  'unconfigured',
+];
 
 /** Provenance attached to every normalized datum exposed to the UI. */
 export interface SourceMetadata {

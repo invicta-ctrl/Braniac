@@ -7,8 +7,8 @@ import type { AdapterToggles } from '../../shared/schemas/config.js';
  * The Astral, Cognee, Tokscale, and model-router adapter boundaries are
  * preserved from the accepted architecture but are not implemented in this
  * slice. They are reported with an explicitly truthful status — `disabled` when
- * configuration turned them off, `unconfigured` when enabled but not yet
- * implemented — so the UI never implies a live integration that does not exist.
+ * configuration turned them off, `unconfigured`/`unknown` when enabled but not
+ * yet implemented — so the UI never implies success or failure that was not observed.
  */
 
 export interface AdapterDescriptor {
@@ -38,7 +38,7 @@ export function pendingAdapterHealth(toggles: AdapterToggles): AdapterHealth[] {
       id: descriptor.id,
       label: descriptor.label,
       status: enabled ? 'unconfigured' : 'disabled',
-      freshness: 'disabled',
+      freshness: enabled ? 'unknown' : 'disabled',
       required: descriptor.required,
       lastSuccessAt: null,
       lastErrorAt: null,

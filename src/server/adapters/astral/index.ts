@@ -1,5 +1,6 @@
 import { buildSourceMetadata, computeFreshness } from '../../../shared/freshness.js';
 import type { AstralConfig } from '../../../shared/schemas/config.js';
+import { deriveAdapterStatus } from '../../../shared/state-contract.js';
 import type {
   AdapterHealth,
   FreshnessState,
@@ -317,14 +318,13 @@ export class AstralAdapter {
   }
 
   private status(freshness: FreshnessState): AdapterHealth['status'] {
-    if (!this.options.enabled) return 'disabled';
-    if (freshness === 'unknown') return this.lastAttemptAt === null ? 'unconfigured' : 'offline';
-    if (freshness === 'offline') return 'offline';
-    if (freshness === 'stale') return 'degraded';
-    // Reachable, but some repository failed its own read.
-    return [...this.projects.values()].some((project) => !project.reachable)
-      ? 'degraded'
-      : 'healthy';
+    return deriveAdapterStatus({
+      enabled: this.options.enabled,
+      attempted: this.lastAttemptAt !== null,
+      freshness,
+      // Reachable, but some repository failed its own read.
+      partialFailure: [...this.projects.values()].some((project) => !project.reachable),
+    });
   }
 
   private freshness(now: number): FreshnessState {

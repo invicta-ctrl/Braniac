@@ -5,6 +5,7 @@ import {
   computeFreshness,
   type SourceMetadataInput,
 } from '../../../shared/freshness.js';
+import { deriveAdapterStatus } from '../../../shared/state-contract.js';
 import type {
   AdapterHealth,
   FreshnessState,
@@ -243,10 +244,12 @@ export class SystemAdapter {
   }
 
   private status(freshness: FreshnessState): AdapterHealth['status'] {
-    if (!this.options.enabled) return 'disabled';
-    if (freshness === 'offline' || freshness === 'unknown') return 'offline';
-    if (freshness === 'stale' || this.deepDegraded) return 'degraded';
-    return 'healthy';
+    return deriveAdapterStatus({
+      enabled: this.options.enabled,
+      attempted: this.lastSuccessAt !== null || this.lastErrorAt !== null,
+      freshness,
+      partialFailure: this.deepDegraded,
+    });
   }
 
   private freshness(now: number): FreshnessState {
@@ -255,6 +258,7 @@ export class SystemAdapter {
       now,
       staleAfterMs: this.options.staleAfterMs,
       disabled: !this.options.enabled,
+      offline: this.fast === null && this.lastErrorAt !== null,
       fromCurrentSample: this.fast !== null && now - this.fast.at <= this.options.staleAfterMs / 2,
     });
   }

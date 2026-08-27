@@ -42,6 +42,51 @@ Normalized data should carry enough metadata to distinguish at least:
 
 Stale cached data must not visually masquerade as live state.
 
+## State contract compatibility
+
+`src/shared/types/core.ts` defines the normalized TypeScript contract and
+`src/shared/state-contract.ts` is its deterministic runtime compatibility
+boundary. Contract `1.0.0` remains authoritative for BR-002-S1.
+
+Compatibility policy:
+
+- state, nested runtime health, `/api/health`, REST state, and SSE state frames
+  use the same authoritative contract version;
+- additive optional fields are compatible when older consumers can ignore them;
+- removing, renaming, retyping, or changing field meaning is breaking and
+  requires a separately accepted version migration;
+- malformed or unsupported frames are rejected locally by the browser while
+  last-known-good state remains visible;
+- provider-native payloads stop at `src/server/adapters/` and are never part of
+  the shared or frontend contract.
+
+Current producer/consumer migration map:
+
+| Contract surface | Producers | Consumers / verification |
+|---|---|---|
+| `BraniacState`, `RuntimeHealth`, `HealthResponse` | `StateAggregator` | REST routes, SSE hub, frontend stream decoder, API/SSE tests |
+| `SourceMetadata` | system and Astral normalization plus registry reconciliation | frontend freshness tags and project/machine views, normalization tests |
+| `AdapterHealth` | system adapter, Astral adapter, pending-adapter registry | runtime health derivation, Overview/Projects/Settings, adapter and API tests |
+| `CONTRACT_VERSION` | shared contract; copied from runtime health into state and health envelopes | state/health decoder, REST/SSE integration tests, frontend compatibility banner |
+
+The four stable adapter outcomes are `healthy`, `degraded`, `offline`, and
+`disabled`. Contract 1.0.0 retains `unconfigured` only as a compatibility
+transition for an enabled adapter that has not attempted collection or has no
+implementation. It is valid only with `unknown` freshness and does not assert
+success or failure.
+
+| Status | Valid freshness |
+|---|---|
+| `healthy` | `live`, `cached` |
+| `degraded` | `live`, `cached`, `stale`, `unknown` |
+| `offline` | `offline` |
+| `disabled` | `disabled` |
+| `unconfigured` (transition) | `unknown` |
+
+BR-002-S2 may introduce a separately versioned event envelope, but it must not
+change this state compatibility policy implicitly. Event migration remains
+inactive until separately authorized.
+
 ## Cross-repository boundary
 
 Other repositories are external authoritative systems. The private alpha may read/reference their state through accepted deterministic interfaces, but must not silently mutate them.

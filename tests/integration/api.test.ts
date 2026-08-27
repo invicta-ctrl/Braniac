@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRuntime, type BraniacRuntime } from '../../src/server/runtime.js';
 import { DEFAULT_CONFIG } from '../../src/shared/schemas/config.js';
+import { decodeBraniacState, decodeHealthResponse } from '../../src/shared/state-contract.js';
 import type {
   BraniacState,
   HealthResponse,
@@ -57,6 +58,7 @@ describe('GET /api/health', () => {
     expect(response.headers.get('content-type')).toContain('application/json');
 
     const body = (await response.json()) as HealthResponse;
+    expect(decodeHealthResponse(body).ok).toBe(true);
     expect(body.status).toMatch(/healthy|degraded|starting/);
     expect(body.pid).toBe(process.pid);
     expect(body.version).toBe('test');
@@ -80,7 +82,9 @@ describe('GET /api/state', () => {
   it('returns the full normalized envelope with real telemetry', async () => {
     const body = (await (await fetch(`${baseUrl}/api/state`)).json()) as BraniacState;
 
+    expect(decodeBraniacState(body).ok).toBe(true);
     expect(body.contractVersion).toBe('1.0.0');
+    expect(body.runtime.contractVersion).toBe(body.contractVersion);
     expect(Number.isNaN(Date.parse(body.generatedAt))).toBe(false);
     expect(body.runtime.pid).toBe(process.pid);
     expect(body.system).not.toBeNull();

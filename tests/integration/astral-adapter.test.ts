@@ -219,6 +219,7 @@ describe('degraded and offline Astral', () => {
     const adapter = makeAdapter();
     const health = adapter.health(Date.now());
 
+    expect(health).toMatchObject({ status: 'unconfigured', freshness: 'unknown' });
     expect(health.detail).toContain('Contacting');
     expect(health.detail).not.toContain('No Astral runtime');
     expect(health.lastError).toBeNull();

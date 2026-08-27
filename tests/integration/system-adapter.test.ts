@@ -153,6 +153,29 @@ describe('SystemAdapter degradation', () => {
     notes: ['commit unavailable: probe not supported here'],
   });
 
+  it('reports an unknown transition before the required adapter first attempts collection', () => {
+    const adapter = makeAdapter();
+    expect(adapter.health(Date.now())).toMatchObject({
+      status: 'unconfigured',
+      freshness: 'unknown',
+      required: true,
+    });
+  });
+
+  it('reports offline after a failed first attempt with no usable state', async () => {
+    const adapter = makeAdapter({
+      deepProbe: async () => {
+        throw new Error('required probe failed');
+      },
+    });
+    await adapter.sampleDeep(Date.now());
+    expect(adapter.health(Date.now())).toMatchObject({
+      status: 'offline',
+      freshness: 'offline',
+      required: true,
+    });
+  });
+
   it('keeps core telemetry when every optional field is missing', async () => {
     const adapter = makeAdapter({
       deepProbe: emptyProbe,

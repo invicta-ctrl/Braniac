@@ -36,7 +36,7 @@ const VIEWS: { id: ViewId; label: string }[] = [
 
 export function App() {
   const [view, setView] = useState<ViewId>('overview');
-  const { state, status, lastFrameAt, disconnectedSince } = useBraniacStream();
+  const { state, status, lastFrameAt, disconnectedSince, contractError } = useBraniacStream();
 
   const attention = useMemo(() => {
     const serverItems = state?.attention ?? [];
@@ -105,6 +105,12 @@ export function App() {
       </nav>
 
       <main className="main">
+        {contractError !== null && (
+          <p className="banner" role="alert">
+            <StatusDot tone="crit" label="State contract rejected" />
+            {contractError}
+          </p>
+        )}
         {state === null ? (
           <ConnectingState status={status} />
         ) : (

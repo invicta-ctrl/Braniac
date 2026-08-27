@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createRuntime, type BraniacRuntime } from '../../src/server/runtime.js';
 import { DEFAULT_CONFIG } from '../../src/shared/schemas/config.js';
+import { decodeBraniacState } from '../../src/shared/state-contract.js';
 import type { BraniacState } from '../../src/shared/types/core.js';
 
 /**
@@ -69,7 +70,9 @@ async function readStateFrames(count: number, timeoutMs = 15_000): Promise<Brani
         const eventLine = chunk.split('\n').find((line) => line.startsWith('event: '));
         const dataLine = chunk.split('\n').find((line) => line.startsWith('data: '));
         if (eventLine === 'event: state' && dataLine !== undefined) {
-          frames.push(JSON.parse(dataLine.slice(6)) as BraniacState);
+          const decoded = decodeBraniacState(JSON.parse(dataLine.slice(6)) as unknown);
+          expect(decoded.ok).toBe(true);
+          if (decoded.ok) frames.push(decoded.value);
         }
         separator = buffer.indexOf('\n\n');
       }
