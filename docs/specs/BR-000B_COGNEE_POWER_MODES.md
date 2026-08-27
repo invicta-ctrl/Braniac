@@ -1,17 +1,18 @@
 # BR-000B — Cognee Power Modes
 
-**Status:** ACCEPTED (scope) — **IMPLEMENTATION BLOCKED** on a machine precondition
+**Status:** ACCEPTED — **DEFERRED**
 **Accepted:** 2026-08-27 (owner authorization)
+**Deferred:** 2026-08-27 (owner-authorized reconciliation)
 **Project:** Braniac
 **Target repository:** `https://github.com/invicta-ctrl/Braniac`
 **Baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
 **Branch:** `feature/br-000b-cognee-power-modes`
 
-> The owner authorized this scope. Implementation has **not** begun, because the
-> behaviour it specifies has no substrate on this machine today — see
-> *Blocking precondition*. The specification is recorded now so that the work
-> can start immediately once that precondition is met, and so the blocker is
-> durable rather than living in a chat transcript.
+> The owner authorized this scope, then authorized deferral if the real-machine
+> prerequisite remained unresolved. A fresh read-only reconciliation confirmed
+> that it remains unresolved without an out-of-scope Cognee/Ollama repair.
+> Implementation has **not** begun. This accepted specification and branch are
+> preserved for later resumption, and BR-000B no longer blocks BR-002+.
 
 ## Objective
 
@@ -56,18 +57,37 @@ Cognee has been failing its own health repair on a five-minute loop.
 Installing the model would be a materially different task — repairing Cognee,
 not orchestrating its power — and would mutate the machine beyond this scope.
 
-## Owner decision required
+## Reconciliation and disposition
 
-One of:
+A fresh bounded read-only reconciliation on 2026-08-27 confirmed:
 
-1. **Provision the model** (`ollama pull qwen2.5:3b-instruct`, ~2 GB) so Cognee
-   can reach a healthy baseline, then authorize BR-000B implementation.
-2. **Change the declared model** to one that will be installed, and re-point
-   Cognee's `server.env` / `config.json` accordingly.
-3. **Defer BR-000B** and leave Cognee failing, or disable its scheduled tasks
-   separately.
+- Ollama 0.32.5 is available on loopback port 11434;
+- `/api/tags` and `ollama list` report zero installed models;
+- `/api/ps` and `ollama ps` report zero loaded models;
+- `server.env` and `config.json` still declare `qwen2.5:3b-instruct`;
+- Cognee still records `state: "failed"`, `server_pid: 0`, and the same
+  missing-model error;
+- the Cognee health endpoint on 127.0.0.1:8011 remains unavailable;
+- the health task remains enabled on its five-minute repair cadence and its
+  latest task result is failure;
+- the server task remains enabled with its logon trigger, but no healthy Cognee
+  listener exists;
+- an active local model-router process was present, reinforcing that Ollama is
+  shared infrastructure; no global or selective model action was attempted.
 
-Until one is chosen, no BR-000B product code should be written.
+**Decision:** `BR-000B: ACCEPTED — DEFERRED`.
+
+**Reason:** the machine prerequisite remains unresolved. Satisfying it would
+require installing or reconfiguring a Cognee/Ollama model, which this task
+explicitly excludes.
+
+**Implementation:** not started.
+
+**Blocking BR-002+:** no.
+
+Resumption still requires a separately authorized machine repair or a proven
+healthy baseline for the declared model. Until then, no BR-000B product code
+should be written.
 
 ## Power modes
 

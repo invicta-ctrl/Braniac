@@ -1,15 +1,15 @@
 # Braniac Current Work Pointer
 
-**State:** BR-000B BLOCKED — owner decision required
+**State:** BR-000B ACCEPTED — DEFERRED; BR-002 specification adoption is next
 **Previous specification:** `docs/specs/BR-000_PRIVATE_FUNCTIONAL_ALPHA.md` (ACCEPTED, CLOSED)
-**Active specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED scope — implementation blocked)
+**Deferred specification:** `docs/specs/BR-000B_COGNEE_POWER_MODES.md` (ACCEPTED — DEFERRED)
 **Previous specification:** `docs/specs/BR-001_ASTRAL_MULTI_REPOSITORY_REGISTRY.md` (ACCEPTED, CLOSED)
-**Active slice:** none — `BR-000B` cannot begin until its precondition is met
+**Active slice:** none — BR-002 specification adoption is the next authorized step
 **Working branch:** `feature/br-000b-cognee-power-modes`
 **Baseline main HEAD:** `fd46e41afad22efb50da020b8f69fa8729a0f6fc`
 **Baseline:** `375edca7344fccb2c6c47aede0b61e23a562eae3` — BR-001 closure tip
-**Working tree:** CLEAN
-**Verification:** GREEN
+**Working tree:** documentation-only BR-000B deferral record
+**Verification:** PASS — prerequisite reconciled read-only; no Cognee/Ollama mutation
 **Active writer:** single writer in `D:\Documents\Braniac`; no second worktree
 
 | Slice | Status |
@@ -20,6 +20,25 @@
 | `BR-000A-S3` — Alpha Completion and Degraded-Path Closure | COMPLETE |
 
 **Slice commits:** `223ea89` (S1 implementation), `8319ef5` (S1 pointer), `839df6e` (S1 post-review fixes), `15c642f` (S1 pointer update), `a5866e5` (S1R closure), `a87fca5` (S1R pointer), `bef501a` (S2 implementation), `2383fdc` (S2 closure + verification-check fixes), `ec78476` (S2 auth-vs-absent detail fix), `b7a3c17` (S2 pointer), `af011e1` (S3 closure), `7586148` (S3 pre-contact fix)
+
+## Deferred: BR-000B — Cognee Power Modes
+
+**Disposition:** ACCEPTED — DEFERRED
+**Reason:** machine prerequisite remains unresolved
+**Implementation:** NOT STARTED
+**Blocking BR-002+:** NO
+
+Fresh read-only reconciliation on 2026-08-27 confirmed Ollama 0.32.5 with
+zero installed and zero loaded models; Cognee still declares
+`qwen2.5:3b-instruct`, records `state: "failed"` with `server_pid: 0`, and
+has no healthy listener on 127.0.0.1:8011. Its five-minute health task remains
+enabled and its latest run failed. No model was installed or changed, no
+scheduler state was mutated, and shared Ollama/model-router state was left
+untouched.
+
+The accepted specification and branch are preserved for later resumption.
+The next authorized action is to adopt BR-002 without starting BR-002 product
+implementation.
 
 ## Completed: BR-000A-S1 — Runnable Local Runtime + Machine Telemetry
 
